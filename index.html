@@ -295,7 +295,7 @@
       <div class="out" id="outTeams" style="margin-top:10px"></div>
       <button class="btn" data-copy="outTeams">Copy Teams entry</button>
     </div>
-    <button class="btn" id="emailEvent" style="width:100%;font-size:17px;padding:15px">✉️ Email both to work</button>
+    <button class="btn" id="emailEvent" style="width:100%;font-size:17px;padding:15px">Send</button>
   </section>
 
   <!-- REFILLS -->
@@ -316,13 +316,13 @@
       <div class="out" id="outReport"></div>
       <div class="row">
         <button class="btn" data-copy="outReport">Copy report</button>
-        <button class="btn ghost" id="emailReport">Email to work</button>
+        <button class="btn ghost" id="emailReport">Send</button>
       </div>
     </div>
     <div class="card" id="finishCard">
       <h2>Finish your shift</h2>
       <ol class="steps">
-        <li id="stepCopy">Copy or email the report</li>
+        <li id="stepCopy">Copy or send the report</li>
         <li>Post it in the Teams chat</li>
         <li>Erase this shift from your phone</li>
       </ol>
@@ -331,8 +331,8 @@
     </div>
     <div class="card">
       <h2>All chart notes</h2>
-      <p class="note" style="margin-top:0">Every chart note in one email, so you can paste each into the tablet.</p>
-      <button class="btn ghost" id="emailAllNotes">Email all chart notes to work</button>
+      <p class="note" style="margin-top:0">Every chart note together, so you can paste each into the tablet.</p>
+      <button class="btn ghost" id="emailAllNotes">Send all chart notes</button>
     </div>
   </section>
 
@@ -359,7 +359,7 @@
       <div class="out" id="outMiles" style="margin-top:12px"></div>
       <div class="row">
         <button class="btn" data-copy="outMiles">Copy mileage</button>
-        <button class="btn ghost" id="emailMiles">Email to work</button>
+        <button class="btn ghost" id="emailMiles">Send</button>
       </div>
     </div>
   </section>
@@ -372,9 +372,9 @@
       <input id="s-date" type="date">
       <label>Your name for the report (optional)</label>
       <input id="s-name" placeholder="Name, RN">
-      <label>Work email (where “Email to work” sends)</label>
-      <input id="s-email" type="email" placeholder="you@company.com">
-      <p class="note">“Email to work” opens a ready-made email in your phone's mail app. You still press Send yourself.</p>
+      <label>Send to (email address)</label>
+      <input id="s-email" type="email" placeholder="name@example.com">
+      <p class="note">“Send” opens a ready-made message in your phone's mail app. You still press Send yourself.</p>
     </div>
     <div class="card">
       <h2>Appearance</h2>
@@ -385,7 +385,7 @@
     </div>
     <div class="card">
       <h2>Privacy</h2>
-      <p class="note" style="margin-top:0">Your notes are saved only in this browser on this device. Nothing is sent anywhere unless you press Copy or Email. When the report is posted, clear the shift.</p>
+      <p class="note" style="margin-top:0">Your notes are saved only in this browser on this device. Nothing is sent anywhere unless you press Copy or Send. When the report is posted, clear the shift.</p>
       <div class="row">
         <button class="btn erase" id="clearShift"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> End shift &amp; erase notes</button>
       </div>
@@ -895,7 +895,7 @@ ${cleanSpeech(e.spoken)}`;
     toast('Copied');
   }
   function email(subject, body){
-    if (!S.settings.email){ toast('Add your work email in Settings'); show('settings'); return; }
+    if (!S.settings.email){ toast('Add a Send to address in Settings'); show('settings'); return; }
     location.href = `mailto:${encodeURIComponent(S.settings.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   }
   $('emailEvent').onclick = () => { const e=cur(); email(`On-call note ${e.label} ${fmtTime(e.tCall)}`, `CHART NOTE\n${chartNote(e)}\n\nTEAMS ENTRY\n${teamsEntry(e)}`); };
