@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="On-Call">
-<meta name="theme-color" content="#1f4e5f">
+<meta name="theme-color" content="#002554">
 <title>On-Call Helper</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -13,19 +13,19 @@
 <style>
   :root{
     --bg:#f3f5f6; --card:#fff; --ink:#1d2a30; --muted:#5f7078; --line:#d8dfe2;
-    --brand:#1f4e5f; --brand2:#2f7d8f; --ok:#2e7d4f; --warn:#b5541b; --soft:#e8f1f3;
+    --brand:#002554; --brand2:#002554; --gold:#CE8E00; --ok:#2e7d4f; --warn:#b5541b; --soft:#e9edf3;
   }
   *{box-sizing:border-box}
   html,body{margin:0;background:var(--bg);color:var(--ink);
     font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
-  header{position:sticky;top:0;z-index:5;background:var(--brand);color:#fff;
+  header{position:sticky;top:0;z-index:5;background:var(--brand);color:#fff;border-bottom:3px solid var(--gold);
     padding:calc(10px + env(safe-area-inset-top)) 14px 0}
   header h1{margin:0 0 8px;font-size:19px;font-weight:650;display:flex;justify-content:space-between;align-items:center}
   header h1 small{font-weight:400;font-size:13px;opacity:.85}
   nav{display:flex;gap:2px}
-  nav button{flex:1;background:transparent;border:0;color:#cfe3e8;padding:10px 4px;font:inherit;font-size:15px;
+  nav button{flex:1;background:transparent;border:0;color:#c3cde0;padding:10px 4px;font:inherit;font-size:15px;
     border-bottom:3px solid transparent;cursor:pointer}
-  nav button.on{color:#fff;border-bottom-color:#9fd6e2;font-weight:600}
+  nav button.on{color:#fff;border-bottom-color:var(--gold);font-weight:600}
   main{max-width:760px;margin:0 auto;padding:12px 12px 90px}
   .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
   .card h2{margin:0 0 10px;font-size:17px}
@@ -131,6 +131,15 @@
       <textarea id="f-spoken" style="min-height:180px;margin-top:10px"
         placeholder="Facility RN contacted hospice at 1919 to report that patient had a fall and hit her head. PRN visit performed. Patient found lying in bed…"></textarea>
       <p class="note">Say “patient”, never their name. If the button doesn't work, tap inside the box and use the 🎤 on your keyboard. Your words are tidied up below, and you can fix anything by typing.</p>
+
+      <button class="btn ghost" id="polishBtn" style="width:100%;margin-top:4px">✨ Polish with Claude</button>
+      <p class="note">Copies your words with instructions, then opens Claude. Paste there, then copy Claude's answer and bring it back here.</p>
+      <label>Claude's version (optional; used instead of your words)</label>
+      <div class="row">
+        <button class="btn ghost small" id="pasteBtn">Paste Claude's version</button>
+        <button class="btn ghost small" id="clearPolished">Use my words instead</button>
+      </div>
+      <textarea id="f-polished" style="min-height:120px;margin-top:8px" placeholder="Claude's polished note goes here"></textarea>
     </div>
 
     <div class="card formOnly">
@@ -361,7 +370,7 @@
   };
 
   // ---------- event editor ----------
-  const FIELDS = ['spoken','label','tCall','tArrive','tLeave','tTod','caller','callerOther','reason','short','found','assess','did',
+  const FIELDS = ['spoken','polished','label','tCall','tArrive','tLeave','tTod','caller','callerOther','reason','short','found','assess','did',
     'vitals','vitalsText','pain','painText','instructWho','instruct','understood','meds','callback','extra'];
   function cur(){ return S.events.find(e => e.id===currentId); }
 
@@ -506,7 +515,40 @@
     if (e.extra.trim()) out.push(sentence(e.extra));
     return out;
   }
-  function narrative(e){ return modeOf(e)==='speak' ? (cleanSpeech(e.spoken) || '(Nothing said yet.)') : bodySentences(e).join(' '); }
+  function narrative(e){
+    if (modeOf(e)!=='speak') return bodySentences(e).join(' ');
+    if ((e.polished||'').trim()) return e.polished.trim();
+    return cleanSpeech(e.spoken) || '(Nothing said yet.)';
+  }
+
+  // ---------- polish with Claude (the nurse pastes it into their own Claude app) ----------
+  function polishPrompt(e){
+    return `Rewrite my hospice on-call dictation as a formal chart on-call note.
+Style: third person, past tense, plain sentences in one paragraph, like this example:
+"Facility RN contacted hospice at 1919 to report that patient had a fall and hit her head. PRN visit performed. Patient found lying in bed with a bandage on her forehead. Skin flap reapproximated and covered with a bandage. Patient's vitals are within baseline for patient. Patient denies pain. RN instructed facility staff to continue to monitor. Staff verbalized understanding. Medications or medication supply is adequate at this time."
+Rules: keep every fact I said and add nothing I didn't say. Use military time (1919, not 7:19 PM). Refer to the patient only as "patient". Reply with the note only, no heading or extra words.
+
+My dictation:
+${cleanSpeech(e.spoken)}`;
+  }
+  $('polishBtn').onclick = () => {
+    const e = cur();
+    if (!(e.spoken||'').trim()){ toast('Say or type the call first'); return; }
+    const text = polishPrompt(e);
+    // Start the copy and open Claude in the same tap so the phone allows both.
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).catch(()=>{});
+    else { const t=document.createElement('textarea'); t.value=text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
+    toast('Copied. Paste it into Claude');
+    setTimeout(() => window.open('https://claude.ai/new', '_blank'), 300);
+  };
+  $('pasteBtn').onclick = async () => {
+    try {
+      const t = await navigator.clipboard.readText();
+      if (!t.trim()) throw 0;
+      cur().polished = t.trim(); $('f-polished').value = cur().polished; save(); syncEditor(); toast('Claude\'s version added');
+    } catch(_) { $('f-polished').focus(); toast('Press and hold in the box, then tap Paste'); }
+  };
+  $('clearPolished').onclick = () => { cur().polished=''; $('f-polished').value=''; save(); syncEditor(); toast('Using your words'); };
   function chartNote(e){
     const lines = [narrative(e)];
     if (e.kind!=='phone'){
@@ -518,10 +560,12 @@
   function shortLine(e){
     if (e.short.trim()) return e.short.trim();
     if (modeOf(e)==='speak'){
-      const said = cleanSpeech(e.spoken);
+      const said = narrative(e);
       const m = said.match(/to report (?:that )?(?:the )?(?:patient )?(?:had |was |is |has )?(?:having |been )?(?:an? )?([^.]+)/i);
       const first = m ? m[1] : (said.split(/[.!?]/)[0] || 'Call');
-      return cap(first.trim().slice(0, 80)) + ' – ' + kindName(e.kind).replace(/^Phone call/,'phone call').replace(/^Death/,'death');
+      let line = first.trim();
+      if (line.length > 80) line = line.slice(0, 80).replace(/[\s,;]+\S*$/, '') + '…';
+      return cap(line) + ' – ' + kindName(e.kind).replace(/^Phone call/,'phone call').replace(/^Death/,'death');
     }
     const r = cap((e.reason||'Call').replace(/^(that\s+)?(the\s+)?patient\s+(was\s+|had\s+|is\s+)?(having\s+)?/i,'').replace(/^they had\s+/i,''));
     return `${r} – ${kindName(e.kind).replace(/^Phone call/,"phone call").replace(/^Death/,"death")}`;
