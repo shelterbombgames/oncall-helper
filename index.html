@@ -527,7 +527,7 @@
     return `${r} – ${kindName(e.kind).replace(/^Phone call/,"phone call").replace(/^Death/,"death")}`;
   }
   function teamsEntry(e){
-    let s = `${fmtTime(e.tCall)||'____'} – ${e.label||'Pt ?'} – ${shortLine(e)}`;
+    let s = `${fmtTime(e.tCall)||'____'} – ${shortLine(e)}`;
     if (e.kind!=='phone'){
       const a=fmtTime(e.tArrive), l=fmtTime(e.tLeave);
       if (a||l) s += ` (on site ${a||'____'}–${l||'____'})`;
@@ -538,11 +538,9 @@
 
   // ---------- report ----------
   function reportText(){
-    const head = `On-call report – ${niceDate(S.settings.date)}${S.settings.name ? ' – ' + S.settings.name : ''}`;
-    if (!S.events.length) return head + '\n\nNo calls.';
-    const nCalls = S.events.filter(e=>e.kind==='phone').length, nVisits = S.events.length - nCalls;
-    const body = sorted().map(teamsEntry).join('\n\n');
-    return `${head}\n${S.events.length} call${S.events.length>1?'s':''} (${nCalls} phone, ${nVisits} visit${nVisits===1?'':'s'})\n\n${body}`;
+    // Just the calls, in time order: what gets pasted into the Teams chat.
+    if (!S.events.length) return 'No calls.';
+    return sorted().map(teamsEntry).join('\n\n');
   }
   function renderReport(){ $('outReport').textContent = reportText(); }
 
