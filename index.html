@@ -99,6 +99,21 @@
   th{font-size:13px;color:var(--muted)}
   td.num,th.num{text-align:right}
   .big{font-size:24px;font-weight:700}
+  nav button{position:relative}
+  .navbadge{position:absolute;top:2px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;
+    background:#c0392b;color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center}
+  .refill{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;background:var(--card)}
+  .refill.done{opacity:.7}
+  .refill .top{display:flex;gap:8px;align-items:center}
+  .refill .top input{flex:1}
+  .refill .who{font-weight:700;font-size:15px;margin-bottom:6px;cursor:pointer}
+  .refill .medname{font-size:16px;font-weight:600;margin-bottom:4px}
+  .refill .check{margin:8px 0 0}
+  .pill{display:inline-block;font-size:12px;font-weight:700;padding:3px 8px;border-radius:999px}
+  .pill.todo{background:#fde2df;color:#a3281b}
+  .pill.ok{background:#dcf1e4;color:#1f6b3d}
+  :root[data-theme="dark"] .pill.todo{background:#4a1f1a;color:#ffb4a8}
+  :root[data-theme="dark"] .pill.ok{background:#173a26;color:#9fe0b6}
   .hide{display:none}
 </style>
 </head>
@@ -111,6 +126,7 @@
 <nav>
   <button data-tab="events" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg>Calls</button>
   <button data-tab="report"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8M8 9h2"/></svg>Report</button>
+  <button data-tab="refills"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 20.5 3.5 13.5a4.95 4.95 0 1 1 7-7l7 7a4.95 4.95 0 1 1-7 7z"/><path d="m8.5 8.5 7 7"/></svg>Refills<span class="navbadge hide" id="refillBadge"></span></button>
   <button data-tab="miles"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17h14M6 17l1.5-5h9L18 17"/><path d="M3 17v2a1 1 0 0 0 1 1h2v-3M21 17v2a1 1 0 0 1-1 1h-2v-3M7.5 12 9 8h6l1.5 4"/></svg>Mileage</button>
   <button data-tab="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</button>
 </nav>
@@ -123,6 +139,7 @@
       <button class="btn wide" id="newCall">+ New call</button>
       <p class="note" style="margin:10px 0 0">Use initials or “Pt A” only. No names, birth dates, record numbers or addresses. Everything stays on this device.</p>
     </div>
+    <div id="listRefillWarn" class="alert hide" style="margin:0 0 12px;cursor:pointer"></div>
     <div class="list" id="eventList"></div>
   </section>
 
@@ -233,6 +250,14 @@
     </div>
 
     <div class="card">
+      <h2>Med refills</h2>
+      <div id="refillHint" class="alert hide" style="margin:0 0 10px">You mentioned a refill. Add it here so you can check it off. <button class="btn small" id="hintAdd" style="margin-top:8px">+ Add refill</button></div>
+      <div id="refillEdit"></div>
+      <button class="btn ghost wide" id="addRefill">+ Add refill request</button>
+      <p class="note">Check off each step when it's done. Unfinished refills show on the Refills tab.</p>
+    </div>
+
+    <div class="card">
       <h2>Chart note</h2>
       <div class="out" id="outChart"></div>
       <button class="btn" data-copy="outChart">Copy chart note</button>
@@ -247,9 +272,19 @@
     <button class="btn" id="emailEvent" style="width:100%;font-size:17px;padding:15px">✉️ Email both to work</button>
   </section>
 
+  <!-- REFILLS -->
+  <section id="tab-refills" class="hide">
+    <div class="card">
+      <h2>Refill checklist</h2>
+      <p class="note" style="margin-top:0">Every refill request from this shift. Each one needs both checks.</p>
+      <div id="refillAll"></div>
+    </div>
+  </section>
+
   <!-- REPORT -->
   <section id="tab-report" class="hide">
     <div class="card">
+      <div id="reportRefillWarn" class="alert hide" style="margin:0 0 12px"></div>
       <h2>Morning Teams report</h2>
       <p class="note" style="margin-top:0">Every call from this shift, in time order. Copy it into the group chat.</p>
       <div class="out" id="outReport"></div>
@@ -373,12 +408,14 @@
 
   // ---------- tabs ----------
   function show(tab){
-    ['events','edit','report','miles','settings'].forEach(t => $('tab-'+t).classList.toggle('hide', t!==tab));
+    ['events','edit','refills','report','miles','settings'].forEach(t => $('tab-'+t).classList.toggle('hide', t!==tab));
     document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab===tab || (tab==='edit' && b.dataset.tab==='events')));
     if (tab==='events') renderList();
     if (tab==='report') renderReport();
     if (tab==='miles') renderMiles();
     if (tab==='settings') renderSettings();
+    if (tab==='refills') renderRefills();
+    renderRefillBadge();
     window.scrollTo(0,0);
   }
   document.querySelectorAll('nav button').forEach(b => b.onclick = () => show(b.dataset.tab));
@@ -421,7 +458,7 @@
       tArrive:'', tLeave:'', tTod:'', caller:'Facility RN', callerOther:'', reason:'', short:'',
       found:'', assess:'', did:'', vitals:'baseline', vitalsText:'', pain:'denies', painText:'',
       instructWho:'facility staff', instruct:'', understood:true, meds:true, callback:false, extra:'',
-      mode:'speak', spoken:'', kindSet:false };
+      mode:'speak', spoken:'', kindSet:false, refills:[] };
     S.events.push(e); save(); openEvent(e.id);
   };
 
@@ -433,7 +470,7 @@
   function openEvent(id){
     currentId = id; const e = cur();
     FIELDS.forEach(f => { const el=$('f-'+f); if(!el) return; if(el.type==='checkbox') el.checked=!!e[f]; else el.value=e[f]??''; });
-    show('edit'); syncEditor();
+    show('edit'); syncEditor(); renderRefillEditor();
   }
   function syncEditor(){
     const e = cur(); if(!e) return;
@@ -452,6 +489,67 @@
     $('labelWarn').classList.toggle('hide', !looksLikeName(e.label));
     $('outChart').textContent = chartNote(e);
     $('outTeams').textContent = teamsEntry(e);
+    const said = (e.spoken||'') + ' ' + (e.polished||'') + ' ' + (e.extra||'') + ' ' + (e.reason||'');
+    $('refillHint').classList.toggle('hide', !( /refill/i.test(said) && !(e.refills||[]).length ));
+  }
+
+  // ---------- med refills ----------
+  function allRefills(){
+    const out = [];
+    sorted().forEach(e => (e.refills||[]).forEach(r => out.push({e, r})));
+    return out;
+  }
+  function refillDone(r){ return r.sentRx && r.enteredPC; }
+  function pendingRefills(){ return allRefills().filter(x => !refillDone(x.r)); }
+  function renderRefillBadge(){
+    const n = pendingRefills().length, b = $('refillBadge');
+    b.textContent = n; b.classList.toggle('hide', !n);
+    const msg = n ? `⚠️ ${n} refill${n>1?'s':''} not finished. Send in iPrescribe and enter in PointCare.` : '';
+    ['listRefillWarn','reportRefillWarn'].forEach(id => { $(id).textContent = msg; $(id).classList.toggle('hide', !n); });
+  }
+  $('listRefillWarn').onclick = () => show('refills');
+  function refillChecks(r, onChange){
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `<label class="check"><input type="checkbox" data-k="sentRx"> Sent in iPrescribe</label>
+      <label class="check"><input type="checkbox" data-k="enteredPC"> Entered in PointCare</label>`;
+    wrap.querySelectorAll('input').forEach(cb => { cb.checked = !!r[cb.dataset.k]; cb.onchange = () => { r[cb.dataset.k] = cb.checked; save(); onChange(); }; });
+    return wrap;
+  }
+  function renderRefillEditor(){
+    const e = cur(); if (!e) return; e.refills = e.refills || [];
+    const box = $('refillEdit'); box.innerHTML = '';
+    e.refills.forEach((r, i) => {
+      const d = document.createElement('div'); d.className = 'refill' + (refillDone(r) ? ' done' : '');
+      d.innerHTML = `<div class="top"><input placeholder="Medication and strength, e.g. morphine 20 mg/mL" value="${esc(r.med||'')}"><button class="btn ghost small">Remove</button></div>`;
+      const [inp, rm] = [d.querySelector('input'), d.querySelector('button')];
+      inp.oninput = () => { r.med = inp.value; save(); renderRefillBadge(); };
+      rm.onclick = () => { e.refills.splice(i,1); save(); renderRefillEditor(); syncEditor(); renderRefillBadge(); };
+      d.appendChild(refillChecks(r, () => { d.classList.toggle('done', refillDone(r)); renderRefillBadge(); }));
+      box.appendChild(d);
+    });
+  }
+  function addRefill(){
+    const e = cur(); e.refills = e.refills || [];
+    e.refills.push({ id: uid(), med:'', sentRx:false, enteredPC:false });
+    save(); renderRefillEditor(); syncEditor(); renderRefillBadge();
+    const ins = $('refillEdit').querySelectorAll('.top input'); ins[ins.length-1].focus();
+  }
+  $('addRefill').onclick = addRefill;
+  $('hintAdd').onclick = addRefill;
+  function renderRefills(){
+    const box = $('refillAll'); box.innerHTML = '';
+    const list = allRefills();
+    if (!list.length){ box.innerHTML = '<p class="muted">No refill requests this shift.</p>'; return; }
+    // Unfinished first, then finished.
+    list.sort((a,b) => refillDone(a.r) - refillDone(b.r)).forEach(({e, r}) => {
+      const d = document.createElement('div'); d.className = 'refill' + (refillDone(r) ? ' done' : '');
+      const status = () => refillDone(r) ? '<span class="pill ok">Done</span>' : '<span class="pill todo">To do</span>';
+      d.innerHTML = `<div class="who">${esc(fmtTime(e.tCall)||'––––')} · ${esc(e.label||'Pt ?')} <span class="st">${status()}</span></div>
+        <div class="medname">${esc(r.med || '(medication not entered)')}</div>`;
+      d.querySelector('.who').onclick = () => openEvent(e.id);
+      d.appendChild(refillChecks(r, () => { d.classList.toggle('done', refillDone(r)); d.querySelector('.st').innerHTML = status(); renderRefillBadge(); }));
+      box.appendChild(d);
+    });
   }
   function looksLikeName(s){ s=(s||'').trim(); return s.length>4 && !/^pt\s?[a-z0-9]{1,2}$/i.test(s); }
 
@@ -717,6 +815,8 @@ ${cleanSpeech(e.spoken)}`;
   function renderSettings(){ $('s-date').value=S.settings.date; $('s-name').value=S.settings.name; $('s-email').value=S.settings.email; }
   ['date','name','email'].forEach(k => $('s-'+k).oninput = e => { S.settings[k]=e.target.value; save(); $('shiftLabel').textContent=niceDate(S.settings.date); });
   $('clearShift').onclick = () => {
+    const open = pendingRefills().length;
+    if (open && !confirm(`${open} refill${open>1?'s are':' is'} not checked off yet. Erase anyway?`)) return;
     if (!confirm('Erase every call, note and mileage entry for this shift? This cannot be undone.')) return;
     const keep = { name:S.settings.name, email:S.settings.email, theme:S.settings.theme };
     S = blankShift(); Object.assign(S.settings, keep); save(); toast('Shift erased'); show('events');
@@ -759,7 +859,9 @@ ${cleanSpeech(e.spoken)}`;
       reason:'they had questions about medications', short:'Family question about PRN lorazepam timing – phone support',
       assess:'Family asked whether a second dose of PRN lorazepam could be given for restlessness',
       did:'RN reviewed the order and confirmed it may be repeated per the order. Family reports the first dose was given at 2130',
-      vitals:'none', pain:'none', instructWho:'family', instruct:'give the dose as ordered and call back if restlessness continues', callback:true};
+      vitals:'none', pain:'none', instructWho:'family', instruct:'give the dose as ordered and call back if restlessness continues', callback:true,
+      extra:'Family requested a refill of lorazepam. Refill sent to pharmacy',
+      refills:[{id:uid(), med:'Lorazepam 0.5 mg tabs', sentRx:true, enteredPC:false}]};
     const c = {...base, id:uid(), label:'Pt C', kind:'visit', tCall:'0115', tArrive:'0150', tLeave:'0245', caller:'Patient\'s caregiver',
       reason:'patient was having shortness of breath', short:'Shortness of breath – PRN visit, morphine given, O2 adjusted',
       found:'sitting up in recliner, breathing rapidly',
