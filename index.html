@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="On-Call">
+<meta name="theme-color" content="#1f4e5f">
+<title>On-Call Helper</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<style>
+  :root{
+    --bg:#f3f5f6; --card:#fff; --ink:#1d2a30; --muted:#5f7078; --line:#d8dfe2;
+    --brand:#1f4e5f; --brand2:#2f7d8f; --ok:#2e7d4f; --warn:#b5541b; --soft:#e8f1f3;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);
+    font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  header{position:sticky;top:0;z-index:5;background:var(--brand);color:#fff;
+    padding:calc(10px + env(safe-area-inset-top)) 14px 0}
+  header h1{margin:0 0 8px;font-size:19px;font-weight:650;display:flex;justify-content:space-between;align-items:center}
+  header h1 small{font-weight:400;font-size:13px;opacity:.85}
+  nav{display:flex;gap:2px}
+  nav button{flex:1;background:transparent;border:0;color:#cfe3e8;padding:10px 4px;font:inherit;font-size:15px;
+    border-bottom:3px solid transparent;cursor:pointer}
+  nav button.on{color:#fff;border-bottom-color:#9fd6e2;font-weight:600}
+  main{max-width:760px;margin:0 auto;padding:12px 12px 90px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+  .card h2{margin:0 0 10px;font-size:17px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .row > *{flex:1 1 auto}
+  label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px;font-weight:600}
+  input,select,textarea{width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink)}
+  textarea{min-height:70px;resize:vertical}
+  input[type=checkbox]{width:22px;height:22px;flex:0 0 22px;margin:0}
+  .check{display:flex;gap:10px;align-items:center;margin:8px 0;font-size:15px;color:var(--ink);font-weight:400}
+  button.btn{font:inherit;font-size:15px;border:0;border-radius:9px;padding:11px 14px;cursor:pointer;
+    background:var(--brand2);color:#fff;font-weight:600}
+  button.btn.ghost{background:var(--soft);color:var(--brand)}
+  button.btn.warn{background:#fbe9df;color:var(--warn)}
+  button.btn.small{padding:7px 10px;font-size:14px}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 11px;font-size:14px;cursor:pointer}
+  .chip.on{background:var(--brand2);color:#fff;border-color:var(--brand2)}
+  .times{display:grid;grid-template-columns:1fr;gap:8px}
+  .time{display:flex;gap:8px;align-items:center}
+  .time span{flex:0 0 112px;font-size:14px;color:var(--muted);font-weight:600}
+  .time input{flex:1}
+  .time button{flex:0 0 auto}
+  .out{white-space:pre-wrap;background:var(--soft);border-radius:9px;padding:12px;font-size:15px;margin:6px 0 8px}
+  .evhead{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .badge{font-size:12px;padding:3px 8px;border-radius:999px;background:var(--soft);color:var(--brand);font-weight:600}
+  .list .item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px;border:1px solid var(--line);
+    border-radius:10px;background:#fff;margin-bottom:8px;cursor:pointer}
+  .list .item b{font-size:16px}
+  .muted{color:var(--muted);font-size:14px}
+  .note{font-size:13px;color:var(--muted)}
+  .alert{background:#fff4e5;border:1px solid #f1c48f;color:#7a4510;border-radius:9px;padding:9px 11px;font-size:14px;margin-top:8px}
+  .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#1d2a30;color:#fff;
+    padding:10px 16px;border-radius:999px;font-size:15px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20}
+  .toast.show{opacity:1}
+  table{width:100%;border-collapse:collapse;font-size:15px}
+  td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
+  th{font-size:13px;color:var(--muted)}
+  td.num,th.num{text-align:right}
+  .big{font-size:22px;font-weight:700}
+  .hide{display:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>On-Call Helper <small id="shiftLabel"></small></h1>
+  <nav>
+    <button data-tab="events" class="on">Calls</button>
+    <button data-tab="report">Report</button>
+    <button data-tab="miles">Mileage</button>
+    <button data-tab="settings">Settings</button>
+  </nav>
+</header>
+
+<main>
+  <!-- CALLS LIST -->
+  <section id="tab-events">
+    <div class="card">
+      <div class="row">
+        <button class="btn" id="newCall">+ New call (time it now)</button>
+      </div>
+      <p class="note" style="margin:10px 0 0">Use initials or “Pt A” only. No names, birth dates, record numbers or addresses. Everything stays on this device.</p>
+    </div>
+    <div class="list" id="eventList"></div>
+  </section>
+
+  <!-- ONE EVENT -->
+  <section id="tab-edit" class="hide">
+    <div class="card">
+      <div class="evhead">
+        <button class="btn ghost small" id="backToList">‹ All calls</button>
+        <button class="btn warn small" id="deleteEvent">Delete</button>
+      </div>
+      <label>Patient label (initials or “Pt A”)</label>
+      <input id="f-label" maxlength="6" placeholder="Pt A">
+      <div id="labelWarn" class="alert hide">This looks longer than initials. Use initials or “Pt A” so no full names are stored.</div>
+
+      <label>What happened</label>
+      <div class="chips" id="f-kind">
+        <button class="chip" data-v="phone">Phone call only</button>
+        <button class="chip" data-v="visit">PRN visit</button>
+        <button class="chip" data-v="death">Death visit</button>
+      </div>
+
+      <label>Times</label>
+      <div class="times">
+        <div class="time"><span>Call came in</span><input id="f-tCall" inputmode="numeric" placeholder="1919"><button class="btn small" data-now="f-tCall">Now</button></div>
+        <div class="time visitOnly"><span>Arrived</span><input id="f-tArrive" inputmode="numeric" placeholder="2005"><button class="btn small" data-now="f-tArrive">Now</button></div>
+        <div class="time visitOnly"><span>Left</span><input id="f-tLeave" inputmode="numeric" placeholder="2050"><button class="btn small" data-now="f-tLeave">Now</button></div>
+        <div class="time deathOnly"><span>Time of death</span><input id="f-tTod" inputmode="numeric" placeholder="0312"><button class="btn small" data-now="f-tTod">Now</button></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>The call</h2>
+      <label>Who called</label>
+      <select id="f-caller">
+        <option>Facility RN</option><option>Facility staff</option><option>Patient's family member</option>
+        <option>Patient's caregiver</option><option>Patient</option><option>Other</option>
+      </select>
+      <input id="f-callerOther" class="hide" placeholder="Who called" style="margin-top:6px">
+
+      <label>Reason for call (“to report that…”)</label>
+      <div class="chips" id="reasonChips"></div>
+      <textarea id="f-reason" placeholder="patient had a fall and hit her head" style="margin-top:6px"></textarea>
+
+      <label>Short line for Teams</label>
+      <input id="f-short" placeholder="Fall with head skin tear – PRN visit, dressed">
+      <p class="note">Leave blank and one is made from the reason.</p>
+    </div>
+
+    <div class="card">
+      <h2>What you found and did</h2>
+      <label class="visitOnly">Patient found…</label>
+      <textarea id="f-found" class="visitOnly" placeholder="lying in bed with a bandage on her forehead"></textarea>
+      <label>Assessment / findings</label>
+      <textarea id="f-assess" placeholder="Patient received a 1.5 cm half moon skin tear to her forehead."></textarea>
+      <label>What you did</label>
+      <textarea id="f-did" placeholder="Skin flap reapproximated and covered with a bandage."></textarea>
+
+      <label>Vitals</label>
+      <select id="f-vitals">
+        <option value="baseline">Within baseline for patient</option>
+        <option value="custom">Write my own</option>
+        <option value="none">Leave out</option>
+      </select>
+      <input id="f-vitalsText" class="hide" placeholder="BP 98/60, HR 104, RR 24, SpO2 89% RA" style="margin-top:6px">
+
+      <label>Pain</label>
+      <select id="f-pain">
+        <option value="denies">Denies pain</option>
+        <option value="rated">Rates pain …/10</option>
+        <option value="nonverbal">Nonverbal – no signs of pain</option>
+        <option value="none">Leave out</option>
+      </select>
+      <input id="f-painText" class="hide" placeholder="6" inputmode="numeric" style="margin-top:6px">
+
+      <label>Instructions given (“RN instructed … to …”)</label>
+      <div class="row">
+        <select id="f-instructWho" style="flex:0 0 46%">
+          <option>facility staff</option><option>family</option><option>caregiver</option><option>patient</option>
+        </select>
+        <input id="f-instruct" placeholder="continue to monitor and perform vital signs every hour for the next 12 hours" style="flex:1 1 50%">
+      </div>
+
+      <label class="check"><input type="checkbox" id="f-understood" checked> They verbalized understanding</label>
+      <label class="check"><input type="checkbox" id="f-meds" checked> Medication supply is adequate</label>
+      <label class="check"><input type="checkbox" id="f-callback"> Told to call back with any changes or concerns</label>
+
+      <label>Anything else (added to the end)</label>
+      <textarea id="f-extra" placeholder="MD notified. Will follow up with case manager in the morning."></textarea>
+    </div>
+
+    <div class="card">
+      <h2>Chart note</h2>
+      <div class="out" id="outChart"></div>
+      <div class="row">
+        <button class="btn" data-copy="outChart">Copy chart note</button>
+        <button class="btn ghost" id="emailEvent">Email to work</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Teams entry</h2>
+      <div class="out" id="outTeams"></div>
+      <button class="btn" data-copy="outTeams">Copy Teams entry</button>
+    </div>
+  </section>
+
+  <!-- REPORT -->
+  <section id="tab-report" class="hide">
+    <div class="card">
+      <h2>Morning Teams report</h2>
+      <p class="note" style="margin-top:0">Every call from this shift, in time order. Copy it into the group chat.</p>
+      <div class="out" id="outReport"></div>
+      <div class="row">
+        <button class="btn" data-copy="outReport">Copy report</button>
+        <button class="btn ghost" id="emailReport">Email to work</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>All chart notes</h2>
+      <p class="note" style="margin-top:0">Every chart note in one email, so you can paste each into the tablet.</p>
+      <button class="btn ghost" id="emailAllNotes">Email all chart notes to work</button>
+    </div>
+  </section>
+
+  <!-- MILEAGE -->
+  <section id="tab-miles" class="hide">
+    <div class="card">
+      <h2>Odometer</h2>
+      <p class="note" style="margin-top:0">Type the odometer reading when you leave home and when you arrive at each stop. Miles between stops are worked out for you.</p>
+      <label>Leaving home (odometer)</label>
+      <input id="m-start" inputmode="decimal" placeholder="48210.4">
+      <div id="stopList"></div>
+      <div class="row" style="margin-top:10px">
+        <select id="m-stopFor"></select>
+        <button class="btn" id="addStop" style="flex:0 0 auto">+ Add stop</button>
+      </div>
+      <label>Back home (odometer)</label>
+      <input id="m-end" inputmode="decimal" placeholder="48262.0">
+    </div>
+    <div class="card">
+      <h2>Trips</h2>
+      <table id="legTable"></table>
+      <p style="margin:12px 0 4px">Total miles this shift</p>
+      <div class="big" id="mTotal">0.0</div>
+      <div class="out" id="outMiles" style="margin-top:12px"></div>
+      <div class="row">
+        <button class="btn" data-copy="outMiles">Copy mileage</button>
+        <button class="btn ghost" id="emailMiles">Email to work</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section id="tab-settings" class="hide">
+    <div class="card">
+      <h2>Shift</h2>
+      <label>Shift date</label>
+      <input id="s-date" type="date">
+      <label>Your name for the report (optional)</label>
+      <input id="s-name" placeholder="Name, RN">
+      <label>Work email (where “Email to work” sends)</label>
+      <input id="s-email" type="email" placeholder="you@company.com">
+      <p class="note">“Email to work” opens a ready-made email in your phone's mail app. You still press Send yourself.</p>
+    </div>
+    <div class="card">
+      <h2>Privacy</h2>
+      <p class="note" style="margin-top:0">Your notes are saved only in this browser on this device. Nothing is sent anywhere unless you press Copy or Email. When the report is posted, clear the shift.</p>
+      <div class="row">
+        <button class="btn warn" id="clearShift">Clear shift (erase everything)</button>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn ghost" id="loadDemo">Load practice data (fake)</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const KEY = 'oncall-helper-v1';
+  const $ = id => document.getElementById(id);
+  const REASONS = [
+    ['Fall', 'patient had a fall'],
+    ['Pain', 'patient was having uncontrolled pain'],
+    ['Breathing', 'patient was having shortness of breath'],
+    ['Agitation', 'patient was restless and agitated'],
+    ['Decline', 'patient was showing signs of decline'],
+    ['Death', 'patient had no respirations or heart rate'],
+    ['Catheter', 'patient was having catheter problems'],
+    ['Meds', 'they had questions about medications'],
+    ['Nausea', 'patient was having nausea and vomiting'],
+  ];
+
+  // ---------- state ----------
+  const blankShift = () => ({
+    settings: { date: today(), name: '', email: '' },
+    events: [],
+    miles: { start: '', end: '', stops: [] },
+  });
+  let S = load();
+  let currentId = null;
+
+  function load(){
+    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.events) return s; } catch(e){}
+    return blankShift();
+  }
+  function save(){ localStorage.setItem(KEY, JSON.stringify(S)); }
+  function today(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+  function nowHHMM(){ const d=new Date(); return String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0'); }
+  function uid(){ return Math.random().toString(36).slice(2,9); }
+  function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove('show'),1600); }
+  function cap(s){ s=(s||'').trim(); return s ? s[0].toUpperCase()+s.slice(1) : s; }
+  function sentence(s){ s=(s||'').trim(); if(!s) return ''; s=cap(s); return /[.!?]$/.test(s) ? s : s+'.'; }
+  function lower1(s){ s=(s||'').trim(); return s ? s[0].toLowerCase()+s.slice(1) : s; }
+  function fmtTime(t){ t=(t||'').replace(/\D/g,''); return t.length===3 ? '0'+t : t; }
+  function niceDate(iso){ if(!iso) return ''; const [y,m,d]=iso.split('-'); return `${+m}/${+d}/${y}`; }
+
+  // ---------- tabs ----------
+  function show(tab){
+    ['events','edit','report','miles','settings'].forEach(t => $('tab-'+t).classList.toggle('hide', t!==tab));
+    document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab===tab || (tab==='edit' && b.dataset.tab==='events')));
+    if (tab==='events') renderList();
+    if (tab==='report') renderReport();
+    if (tab==='miles') renderMiles();
+    if (tab==='settings') renderSettings();
+    window.scrollTo(0,0);
+  }
+  document.querySelectorAll('nav button').forEach(b => b.onclick = () => show(b.dataset.tab));
+
+  // ---------- events list ----------
+  function sorted(){
+    // On-call runs overnight: times after noon come before times before noon.
+    const key = e => { const t=+fmtTime(e.tCall||'') || 0; return t < 1200 ? t + 2400 : t; };
+    return [...S.events].sort((a,b) => key(a)-key(b));
+  }
+  function kindName(k){ return k==='visit' ? 'PRN visit' : k==='death' ? 'Death visit' : 'Phone call'; }
+  function renderList(){
+    $('shiftLabel').textContent = niceDate(S.settings.date);
+    const el = $('eventList');
+    if (!S.events.length){ el.innerHTML = '<div class="card muted">No calls yet. Tap “New call” when the phone rings.</div>'; return; }
+    el.innerHTML = '';
+    sorted().forEach(e => {
+      const d = document.createElement('div'); d.className='item';
+      d.innerHTML = `<div><b>${esc(fmtTime(e.tCall)||'––––')} · ${esc(e.label||'Pt ?')}</b><div class="muted">${esc(shortLine(e))}</div></div><span class="badge">${kindName(e.kind)}</span>`;
+      d.onclick = () => openEvent(e.id);
+      el.appendChild(d);
+    });
+  }
+  function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+  $('newCall').onclick = () => {
+    const n = S.events.length;
+    const e = { id: uid(), label: 'Pt ' + String.fromCharCode(65 + (n % 26)), kind:'phone', tCall: nowHHMM(),
+      tArrive:'', tLeave:'', tTod:'', caller:'Facility RN', callerOther:'', reason:'', short:'',
+      found:'', assess:'', did:'', vitals:'baseline', vitalsText:'', pain:'denies', painText:'',
+      instructWho:'facility staff', instruct:'', understood:true, meds:true, callback:false, extra:'' };
+    S.events.push(e); save(); openEvent(e.id);
+  };
+
+  // ---------- event editor ----------
+  const FIELDS = ['label','tCall','tArrive','tLeave','tTod','caller','callerOther','reason','short','found','assess','did',
+    'vitals','vitalsText','pain','painText','instructWho','instruct','understood','meds','callback','extra'];
+  function cur(){ return S.events.find(e => e.id===currentId); }
+
+  function openEvent(id){
+    currentId = id; const e = cur();
+    FIELDS.forEach(f => { const el=$('f-'+f); if(!el) return; if(el.type==='checkbox') el.checked=!!e[f]; else el.value=e[f]??''; });
+    show('edit'); syncEditor();
+  }
+  function syncEditor(){
+    const e = cur(); if(!e) return;
+    document.querySelectorAll('#f-kind .chip').forEach(c => c.classList.toggle('on', c.dataset.v===e.kind));
+    document.querySelectorAll('.visitOnly').forEach(x => x.classList.toggle('hide', e.kind==='phone'));
+    document.querySelectorAll('.deathOnly').forEach(x => x.classList.toggle('hide', e.kind!=='death'));
+    $('f-callerOther').classList.toggle('hide', e.caller!=='Other');
+    $('f-vitalsText').classList.toggle('hide', e.vitals!=='custom');
+    $('f-painText').classList.toggle('hide', e.pain!=='rated');
+    $('labelWarn').classList.toggle('hide', !looksLikeName(e.label));
+    $('outChart').textContent = chartNote(e);
+    $('outTeams').textContent = teamsEntry(e);
+  }
+  function looksLikeName(s){ s=(s||'').trim(); return s.length>4 && !/^pt\s?[a-z0-9]{1,2}$/i.test(s); }
+
+  FIELDS.forEach(f => {
+    const el = $('f-'+f); if(!el) return;
+    el.addEventListener(el.tagName==='SELECT' || el.type==='checkbox' ? 'change' : 'input', () => {
+      const e = cur(); e[f] = el.type==='checkbox' ? el.checked : el.value; save(); syncEditor();
+    });
+  });
+  document.querySelectorAll('#f-kind .chip').forEach(c => c.onclick = () => { cur().kind = c.dataset.v; save(); syncEditor(); });
+  document.querySelectorAll('[data-now]').forEach(b => b.onclick = () => {
+    const id=b.dataset.now, f=id.slice(2); $(id).value = nowHHMM(); cur()[f] = $(id).value; save(); syncEditor(); toast('Time recorded');
+  });
+  const rc = $('reasonChips');
+  REASONS.forEach(([name, text]) => {
+    const c=document.createElement('button'); c.className='chip'; c.textContent=name;
+    c.onclick = () => {
+      const e=cur(); e.reason = text; if (name==='Death') e.kind='death';
+      $('f-reason').value=e.reason; save(); syncEditor();
+    };
+    rc.appendChild(c);
+  });
+  $('backToList').onclick = () => show('events');
+  $('deleteEvent').onclick = () => {
+    if (!confirm('Delete this call?')) return;
+    S.events = S.events.filter(e => e.id!==currentId);
+    S.miles.stops = S.miles.stops.filter(s => s.eventId!==currentId);
+    save(); show('events');
+  };
+
+  // ---------- writing the notes ----------
+  function callerText(e){ return e.caller==='Other' ? (e.callerOther||'Caller') : e.caller; }
+  function pronounStaff(e){ return e.instructWho==='facility staff' ? 'Staff' : cap(e.instructWho); }
+
+  function bodySentences(e){
+    const out = [];
+    const reason = lower1(e.reason) || 'a change in condition';
+    out.push(`${callerText(e)} contacted hospice at ${fmtTime(e.tCall)||'____'} to report that ${reason.replace(/^that\s+/i,'')}.`.replace('that they had','they had'));
+    if (e.kind==='phone') out.push('Phone support provided.');
+    else if (e.kind==='death') out.push('Death visit performed.');
+    else out.push('PRN visit performed.');
+    if (e.kind!=='phone' && e.found.trim()) out.push(sentence('Patient found ' + e.found.trim().replace(/^patient (was )?found\s+/i,'')));
+    if (e.assess.trim()) out.push(sentence(e.assess));
+    if (e.did.trim()) out.push(sentence(e.did));
+    if (e.kind==='death' && fmtTime(e.tTod)) out.push(`Absence of respirations and heart rate confirmed by RN. Time of death ${fmtTime(e.tTod)}.`);
+    if (e.kind!=='death'){
+      if (e.vitals==='baseline') out.push("Patient's vitals are within baseline for patient.");
+      if (e.vitals==='custom' && e.vitalsText.trim()) out.push(sentence('Vitals: ' + e.vitalsText.trim()));
+      if (e.pain==='denies') out.push('Patient denies pain.');
+      if (e.pain==='rated') out.push(`Patient rates pain ${e.painText||'_'}/10.`);
+      if (e.pain==='nonverbal') out.push('Patient is nonverbal and shows no nonverbal signs of pain.');
+    }
+    if (e.instruct.trim()) out.push(sentence(`RN instructed ${e.instructWho} to ${lower1(e.instruct).replace(/^to\s+/i,'')}`));
+    if (e.understood) out.push(`${pronounStaff(e)} verbalized understanding.`);
+    if (e.callback) out.push(`${pronounStaff(e)} instructed to call hospice with any changes or concerns.`);
+    if (e.meds && e.kind!=='death') out.push('Medications or medication supply is adequate at this time.');
+    if (e.extra.trim()) out.push(sentence(e.extra));
+    return out;
+  }
+  function chartNote(e){
+    const lines = [bodySentences(e).join(' ')];
+    if (e.kind!=='phone'){
+      const a=fmtTime(e.tArrive), l=fmtTime(e.tLeave);
+      if (a || l) lines.push(`Arrived ${a||'____'}. Departed ${l||'____'}.`);
+    }
+    return lines.join('\n\n');
+  }
+  function shortLine(e){
+    if (e.short.trim()) return e.short.trim();
+    const r = cap((e.reason||'Call').replace(/^(that\s+)?(the\s+)?patient\s+(was\s+|had\s+|is\s+)?(having\s+)?/i,'').replace(/^they had\s+/i,''));
+    return `${r} – ${kindName(e.kind).toLowerCase()}`;
+  }
+  function teamsEntry(e){
+    let s = `${fmtTime(e.tCall)||'____'} – ${e.label||'Pt ?'} – ${shortLine(e)}`;
+    if (e.kind!=='phone'){
+      const a=fmtTime(e.tArrive), l=fmtTime(e.tLeave);
+      if (a||l) s += ` (on site ${a||'____'}–${l||'____'})`;
+      s += '\n' + bodySentences(e).join(' ');
+    }
+    return s;
+  }
+
+  // ---------- report ----------
+  function reportText(){
+    const head = `On-call report – ${niceDate(S.settings.date)}${S.settings.name ? ' – ' + S.settings.name : ''}`;
+    if (!S.events.length) return head + '\n\nNo calls.';
+    const nCalls = S.events.filter(e=>e.kind==='phone').length, nVisits = S.events.length - nCalls;
+    const body = sorted().map(teamsEntry).join('\n\n');
+    return `${head}\n${S.events.length} call${S.events.length>1?'s':''} (${nCalls} phone, ${nVisits} visit${nVisits===1?'':'s'})\n\n${body}`;
+  }
+  function renderReport(){ $('outReport').textContent = reportText(); }
+
+  // ---------- mileage ----------
+  function num(v){ const n=parseFloat(String(v).replace(/[^\d.]/g,'')); return isNaN(n) ? null : n; }
+  function stopName(s){ const e=S.events.find(x=>x.id===s.eventId); return e ? `${e.label} (${fmtTime(e.tCall)})` : (s.name||'Stop'); }
+  function legs(){
+    const pts = [{name:'Home', odo:num(S.miles.start)}]
+      .concat(S.miles.stops.map(s => ({name:stopName(s), odo:num(s.odo)})))
+      .concat(num(S.miles.end)!==null ? [{name:'Home', odo:num(S.miles.end)}] : []);
+    const out=[];
+    for (let i=1;i<pts.length;i++){
+      const a=pts[i-1], b=pts[i];
+      const mi = (a.odo!==null && b.odo!==null) ? Math.max(0, b.odo-a.odo) : null;
+      out.push({from:a.name, to:b.name, startOdo:a.odo, endOdo:b.odo, mi});
+    }
+    return out;
+  }
+  function milesText(){
+    const L = legs(); const total = L.reduce((t,l)=>t+(l.mi||0),0);
+    const lines = [`Mileage – ${niceDate(S.settings.date)}`];
+    L.forEach(l => lines.push(`${l.from} → ${l.to}: ${l.startOdo??'?'} to ${l.endOdo??'?'} = ${l.mi===null?'?':l.mi.toFixed(1)} mi`));
+    lines.push(`Total: ${total.toFixed(1)} mi`);
+    return lines.join('\n');
+  }
+  function renderMiles(){
+    $('m-start').value = S.miles.start; $('m-end').value = S.miles.end;
+    const sel = $('m-stopFor'); sel.innerHTML='';
+    sorted().filter(e=>e.kind!=='phone').forEach(e => { const o=document.createElement('option'); o.value=e.id; o.textContent=`Visit: ${e.label} (${fmtTime(e.tCall)})`; sel.appendChild(o); });
+    const o=document.createElement('option'); o.value=''; o.textContent='Other stop (pharmacy, office…)'; sel.appendChild(o);
+
+    const list = $('stopList'); list.innerHTML='';
+    S.miles.stops.forEach((s,i) => {
+      const wrap=document.createElement('div');
+      wrap.innerHTML = `<label>Arrived at ${esc(stopName(s))} (odometer)</label>
+        <div class="time"><input inputmode="decimal" value="${esc(s.odo)}" placeholder="odometer"><button class="btn ghost small">Remove</button></div>`;
+      const [inp, rm] = [wrap.querySelector('input'), wrap.querySelector('button')];
+      inp.oninput = () => { s.odo = inp.value; save(); renderMilesOut(); };
+      rm.onclick = () => { S.miles.stops.splice(i,1); save(); renderMiles(); };
+      list.appendChild(wrap);
+    });
+    renderMilesOut();
+  }
+  function renderMilesOut(){
+    const L = legs();
+    $('legTable').innerHTML = '<tr><th>Trip</th><th class="num">Miles</th></tr>' +
+      (L.length ? L.map(l => `<tr><td>${esc(l.from)} → ${esc(l.to)}</td><td class="num">${l.mi===null?'–':l.mi.toFixed(1)}</td></tr>`).join('')
+                : '<tr><td colspan="2" class="muted">Enter the odometer when you leave home.</td></tr>');
+    $('mTotal').textContent = L.reduce((t,l)=>t+(l.mi||0),0).toFixed(1);
+    $('outMiles').textContent = milesText();
+  }
+  $('m-start').oninput = e => { S.miles.start = e.target.value; save(); renderMilesOut(); };
+  $('m-end').oninput = e => { S.miles.end = e.target.value; save(); renderMilesOut(); };
+  $('addStop').onclick = () => {
+    const id = $('m-stopFor').value;
+    const name = id ? '' : (prompt('Name this stop (no addresses):','Pharmacy') || 'Stop');
+    S.miles.stops.push({ eventId:id, name, odo:'' }); save(); renderMiles();
+    const inputs = $('stopList').querySelectorAll('input'); inputs[inputs.length-1]?.focus();
+  };
+
+  // ---------- settings ----------
+  function renderSettings(){ $('s-date').value=S.settings.date; $('s-name').value=S.settings.name; $('s-email').value=S.settings.email; }
+  ['date','name','email'].forEach(k => $('s-'+k).oninput = e => { S.settings[k]=e.target.value; save(); $('shiftLabel').textContent=niceDate(S.settings.date); });
+  $('clearShift').onclick = () => {
+    if (!confirm('Erase every call, note and mileage entry for this shift? This cannot be undone.')) return;
+    const keep = { name:S.settings.name, email:S.settings.email };
+    S = blankShift(); Object.assign(S.settings, keep); save(); toast('Shift erased'); show('events');
+  };
+  $('loadDemo').onclick = () => {
+    if (S.events.length && !confirm('Replace this shift with practice data?')) return;
+    const keep = { name:S.settings.name, email:S.settings.email };
+    S = demoShift(); Object.assign(S.settings, keep); save(); toast('Practice data loaded'); show('events');
+  };
+
+  // ---------- copy & email ----------
+  document.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => copy($(b.dataset.copy).textContent));
+  async function copy(text){
+    try { await navigator.clipboard.writeText(text); }
+    catch(err){ const t=document.createElement('textarea'); t.value=text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
+    toast('Copied');
+  }
+  function email(subject, body){
+    if (!S.settings.email){ toast('Add your work email in Settings'); show('settings'); return; }
+    location.href = `mailto:${encodeURIComponent(S.settings.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  }
+  $('emailEvent').onclick = () => { const e=cur(); email(`On-call note ${e.label} ${fmtTime(e.tCall)}`, `CHART NOTE\n${chartNote(e)}\n\nTEAMS ENTRY\n${teamsEntry(e)}`); };
+  $('emailReport').onclick = () => email(`On-call report ${niceDate(S.settings.date)}`, reportText() + '\n\n' + milesText());
+  $('emailAllNotes').onclick = () => email(`On-call chart notes ${niceDate(S.settings.date)}`,
+    sorted().map(e => `=== ${e.label} – call ${fmtTime(e.tCall)} ===\n${chartNote(e)}`).join('\n\n'));
+  $('emailMiles').onclick = () => email(`Mileage ${niceDate(S.settings.date)}`, milesText());
+
+  // ---------- practice data (all fake) ----------
+  function demoShift(){
+    const s = blankShift();
+    const base = { tArrive:'', tLeave:'', tTod:'', callerOther:'', short:'', found:'', assess:'', did:'', vitals:'baseline', vitalsText:'',
+      pain:'denies', painText:'', instructWho:'facility staff', instruct:'', understood:true, meds:true, callback:false, extra:'' };
+    const a = {...base, id:uid(), label:'Pt A', kind:'visit', tCall:'1919', tArrive:'2005', tLeave:'2050', caller:'Facility RN',
+      reason:'patient had a fall and hit her head', short:'Fall, 1.5 cm forehead skin tear – PRN visit, dressed',
+      found:'lying in bed with a bandage on her forehead',
+      assess:'Patient received a 1.5 centimeter half moon skin tear to her forehead',
+      did:'Skin flap reapproximated and covered with a bandage',
+      instruct:'continue to monitor and perform vital signs every hour for the next 12 hours'};
+    const b = {...base, id:uid(), label:'Pt B', kind:'phone', tCall:'2240', caller:"Patient's family member",
+      reason:'they had questions about medications', short:'Family question about PRN lorazepam timing – phone support',
+      assess:'Family asked whether a second dose of PRN lorazepam could be given for restlessness',
+      did:'RN reviewed the order and confirmed it may be repeated per the order. Family reports the first dose was given at 2130',
+      vitals:'none', pain:'none', instructWho:'family', instruct:'give the dose as ordered and call back if restlessness continues', callback:true};
+    const c = {...base, id:uid(), label:'Pt C', kind:'visit', tCall:'0115', tArrive:'0150', tLeave:'0245', caller:'Patient\'s caregiver',
+      reason:'patient was having shortness of breath', short:'Shortness of breath – PRN visit, morphine given, O2 adjusted',
+      found:'sitting up in recliner, breathing rapidly',
+      assess:'Lungs with coarse crackles bilaterally. Patient anxious',
+      did:'RN assisted caregiver with giving PRN morphine per order and increased O2 to 3 L via nasal cannula per order. Breathing eased within 20 minutes',
+      vitals:'custom', vitalsText:'BP 104/62, HR 98, RR 28 down to 20, SpO2 88% to 93% on 3 L', pain:'rated', painText:'3',
+      instructWho:'caregiver', instruct:'keep the head of the bed raised and give morphine as ordered', callback:true};
+    s.events = [a,b,c];
+    s.miles = { start:'48210.4', end:'48262.0', stops:[ {eventId:a.id, name:'', odo:'48224.9'}, {eventId:c.id, name:'', odo:'48241.3'} ] };
+    return s;
+  }
+
+  show('events');
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+})();
+</script>
+</body>
+</html>
