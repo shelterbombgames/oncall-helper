@@ -121,6 +121,19 @@
   .pill.ok{background:#dcf1e4;color:#1f6b3d}
   :root[data-theme="dark"] .pill.todo{background:#4a1f1a;color:#ffb4a8}
   :root[data-theme="dark"] .pill.ok{background:#173a26;color:#9fe0b6}
+  /* Privacy, front and centre */
+  .privacy{display:flex;gap:12px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-left:5px solid var(--gold);
+    border-radius:14px;padding:13px 14px;margin-bottom:12px;box-shadow:var(--shadow)}
+  .privacy svg{flex:0 0 26px;width:26px;height:26px;color:var(--gold);margin-top:1px}
+  .privacy b{display:block;font-size:16px;color:var(--ink)}
+  .privacy span{display:block;font-size:14px;color:var(--muted);margin-top:2px}
+  button.btn.erase{background:#a4262c;color:#fff;display:flex;align-items:center;justify-content:center;gap:8px}
+  button.btn.erase svg{width:20px;height:20px}
+  .steps{margin:0 0 14px;padding:0;list-style:none;counter-reset:st}
+  .steps li{counter-increment:st;display:flex;gap:10px;align-items:center;padding:6px 0;font-size:15px}
+  .steps li::before{content:counter(st);flex:0 0 26px;height:26px;border-radius:50%;background:var(--soft);color:var(--softInk);
+    font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center}
+  .steps li.done::before{content:"✓";background:#2e7d4f;color:#fff}
   .hide{display:none}
 </style>
 </head>
@@ -144,13 +157,16 @@
 <main>
   <!-- CALLS LIST -->
   <section id="tab-events">
+    <div class="privacy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><div><b>Private by design</b><span>No patient names. Notes stay on this phone and go nowhere unless you send them. Erase them after every shift.</span></div></div>
+    <div id="staleWarn" class="alert hide" style="margin:0 0 12px"></div>
     <div class="card">
       <div class="summary" id="summary"></div>
       <button class="btn wide" id="newCall">+ New call</button>
-      <p class="note" style="margin:10px 0 0">Use initials or “Pt A” only. No names, birth dates, record numbers or addresses. Everything stays on this device.</p>
+      <p class="note" style="margin:10px 0 0">Use initials or “Pt A” only: no names, birth dates, record numbers or addresses.</p>
     </div>
     <div id="listRefillWarn" class="alert hide" style="margin:0 0 12px;cursor:pointer"></div>
     <div class="list" id="eventList"></div>
+    <button class="btn erase wide hide" id="endShiftList" style="margin-top:6px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> End shift &amp; erase notes</button>
   </section>
 
   <!-- ONE EVENT -->
@@ -303,6 +319,16 @@
         <button class="btn ghost" id="emailReport">Email to work</button>
       </div>
     </div>
+    <div class="card" id="finishCard">
+      <h2>Finish your shift</h2>
+      <ol class="steps">
+        <li id="stepCopy">Copy or email the report</li>
+        <li>Post it in the Teams chat</li>
+        <li>Erase this shift from your phone</li>
+      </ol>
+      <button class="btn erase wide" id="endShiftReport"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> End shift &amp; erase notes</button>
+      <p class="note">Erases every call, note, refill and mileage entry on this phone. Your settings stay.</p>
+    </div>
     <div class="card">
       <h2>All chart notes</h2>
       <p class="note" style="margin-top:0">Every chart note in one email, so you can paste each into the tablet.</p>
@@ -361,7 +387,7 @@
       <h2>Privacy</h2>
       <p class="note" style="margin-top:0">Your notes are saved only in this browser on this device. Nothing is sent anywhere unless you press Copy or Email. When the report is posted, clear the shift.</p>
       <div class="row">
-        <button class="btn warn" id="clearShift">Clear shift (erase everything)</button>
+        <button class="btn erase" id="clearShift"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> End shift &amp; erase notes</button>
       </div>
       <div class="row" style="margin-top:10px">
         <button class="btn ghost" id="loadDemo">Load practice data (fake)</button>
@@ -421,7 +447,7 @@
     ['events','edit','refills','report','miles','settings'].forEach(t => $('tab-'+t).classList.toggle('hide', t!==tab));
     document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab===tab || (tab==='edit' && b.dataset.tab==='events')));
     if (tab==='events') renderList();
-    if (tab==='report') renderReport();
+    if (tab==='report') { renderReport(); $('stepCopy').classList.remove('done'); }
     if (tab==='miles') renderMiles();
     if (tab==='settings') renderSettings();
     if (tab==='refills') renderRefills();
@@ -440,6 +466,7 @@
   function renderList(){
     $('shiftLabel').textContent = niceDate(S.settings.date);
     renderSummary();
+    renderPrivacy();
     const el = $('eventList');
     if (!S.events.length){ el.innerHTML = '<div class="card muted">No calls yet. Tap “New call” when the phone rings.</div>'; return; }
     el.innerHTML = '';
@@ -469,6 +496,7 @@
       found:'', assess:'', did:'', vitals:'baseline', vitalsText:'', pain:'denies', painText:'',
       instructWho:'facility staff', instruct:'', understood:true, meds:true, callback:false, extra:'',
       mode:'speak', spoken:'', kindSet:false, refills:[] };
+    if (!S.started) S.started = Date.now();
     S.events.push(e); save(); openEvent(e.id);
   };
 
@@ -824,13 +852,32 @@ ${cleanSpeech(e.spoken)}`;
   // ---------- settings ----------
   function renderSettings(){ $('s-date').value=S.settings.date; $('s-name').value=S.settings.name; $('s-email').value=S.settings.email; }
   ['date','name','email'].forEach(k => $('s-'+k).oninput = e => { S.settings[k]=e.target.value; save(); $('shiftLabel').textContent=niceDate(S.settings.date); });
-  $('clearShift').onclick = () => {
+  // ---------- ending a shift (privacy) ----------
+  function eraseShift(){
+    if (!S.events.length && !S.miles.start){ toast('Nothing to erase'); return; }
     const open = pendingRefills().length;
     if (open && !confirm(`${open} refill${open>1?'s are':' is'} not checked off yet. Erase anyway?`)) return;
-    if (!confirm('Erase every call, note and mileage entry for this shift? This cannot be undone.')) return;
+    if (!confirm('Erase every call, note, refill and mileage entry from this phone? This cannot be undone.')) return;
     const keep = { name:S.settings.name, email:S.settings.email, theme:S.settings.theme };
-    S = blankShift(); Object.assign(S.settings, keep); save(); toast('Shift erased'); show('events');
-  };
+    S = blankShift(); Object.assign(S.settings, keep); save(); toast('Shift erased. Nothing left on this phone'); show('events');
+  }
+  ['clearShift','endShiftList','endShiftReport'].forEach(id => $(id).onclick = eraseShift);
+  function renderPrivacy(){
+    $('endShiftList').classList.toggle('hide', !S.events.length);
+    // Notes from an earlier shift still on the phone: nudge to erase.
+    const old = S.events.length && S.started && (Date.now() - S.started) > 18*3600*1000;
+    const w = $('staleWarn'); w.classList.toggle('hide', !old);
+    if (old){
+      const d = new Date(S.started);
+      w.innerHTML = `⚠️ These notes are from an earlier shift (${d.toLocaleDateString()} ${d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})}). Post your report, then erase them.
+        <button class="btn erase small" id="staleErase" style="margin-top:8px">Erase now</button>`;
+      $('staleErase').onclick = eraseShift;
+    }
+  }
+  function markReportSent(){
+    $('stepCopy').classList.add('done');
+    toast('Done. Once it\'s posted, erase the shift', 'Erase', eraseShift);
+  }
   $('loadDemo').onclick = () => {
     if (S.events.length && !confirm('Replace this shift with practice data?')) return;
     const keep = { name:S.settings.name, email:S.settings.email, theme:S.settings.theme };
@@ -838,7 +885,10 @@ ${cleanSpeech(e.spoken)}`;
   };
 
   // ---------- copy & email ----------
-  document.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => copy($(b.dataset.copy).textContent));
+  document.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => {
+    await copy($(b.dataset.copy).textContent);
+    if (b.dataset.copy==='outReport' && S.events.length) markReportSent();
+  });
   async function copy(text){
     try { await navigator.clipboard.writeText(text); }
     catch(err){ const t=document.createElement('textarea'); t.value=text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
@@ -849,7 +899,7 @@ ${cleanSpeech(e.spoken)}`;
     location.href = `mailto:${encodeURIComponent(S.settings.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   }
   $('emailEvent').onclick = () => { const e=cur(); email(`On-call note ${e.label} ${fmtTime(e.tCall)}`, `CHART NOTE\n${chartNote(e)}\n\nTEAMS ENTRY\n${teamsEntry(e)}`); };
-  $('emailReport').onclick = () => email(`On-call report ${niceDate(S.settings.date)}`, reportText() + '\n\n' + milesText());
+  $('emailReport').onclick = () => (S.events.length && markReportSent(), email(`On-call report ${niceDate(S.settings.date)}`, reportText() + '\n\n' + milesText()));
   $('emailAllNotes').onclick = () => email(`On-call chart notes ${niceDate(S.settings.date)}`,
     sorted().map(e => `=== ${e.label} – call ${fmtTime(e.tCall)} ===\n${chartNote(e)}`).join('\n\n'));
   $('emailMiles').onclick = () => email(`Mileage ${niceDate(S.settings.date)}`, milesText());
@@ -879,7 +929,7 @@ ${cleanSpeech(e.spoken)}`;
       did:'RN assisted caregiver with giving PRN morphine per order and increased O2 to 3 L via nasal cannula per order. Breathing eased within 20 minutes',
       vitals:'custom', vitalsText:'BP 104/62, HR 98, RR 28 down to 20, SpO2 88% to 93% on 3 L', pain:'rated', painText:'3',
       instructWho:'caregiver', instruct:'keep the head of the bed raised and give morphine as ordered', callback:true};
-    s.events = [a,b,c];
+    s.events = [a,b,c]; s.started = Date.now();
     s.miles = { start:'48210.4', end:'48262.0', stops:[ {eventId:a.id, name:'', odo:'48224.9'}, {eventId:c.id, name:'', odo:'48241.3'} ] };
     return s;
   }
