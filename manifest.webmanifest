@@ -1,6 +1,6 @@
 {
-  "name": "On-Call Helper",
-  "short_name": "On-Call",
+  "name": "On-Call Notes",
+  "short_name": "On-Call Notes",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

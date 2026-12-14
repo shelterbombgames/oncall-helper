@@ -1,6 +1,6 @@
 // Keeps a copy of the app on the phone so it opens without signal.
 // Only the app's own files are cached. Notes are never sent anywhere.
-const CACHE = 'oncall-helper-v4';
+const CACHE = 'oncall-helper-v5';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => {

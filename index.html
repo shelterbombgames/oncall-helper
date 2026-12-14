@@ -4,89 +4,123 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="On-Call">
+<meta name="apple-mobile-web-app-title" content="On-Call Notes">
 <meta name="theme-color" content="#002554">
-<title>On-Call Helper</title>
+<title>On-Call Notes</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <style>
   :root{
-    --bg:#f3f5f6; --card:#fff; --ink:#1d2a30; --muted:#5f7078; --line:#d8dfe2;
-    --brand:#002554; --brand2:#002554; --gold:#CE8E00; --ok:#2e7d4f; --warn:#b5541b; --soft:#e9edf3;
+    --bg:#f2f4f7; --card:#fff; --field:#fff; --ink:#14213a; --muted:#5d6b80; --line:#d9dee6;
+    --brand:#002554; --brand2:#002554; --brandInk:#fff; --gold:#CE8E00; --goldInk:#8a5f00;
+    --ok:#2e7d4f; --warn:#b5541b; --warnBg:#fbe9df; --soft:#e9edf3; --softInk:#002554;
+    --alertBg:#fff4e5; --alertLine:#f1c48f; --alertInk:#7a4510;
+    --shadow:0 1px 2px rgba(10,25,50,.06),0 2px 8px rgba(10,25,50,.05);
+    color-scheme:light;
   }
-  *{box-sizing:border-box}
+  /* Night mode: easy on the eyes at 2 a.m. */
+  :root[data-theme="dark"]{
+    --bg:#0b1220; --card:#131c2e; --field:#0f1726; --ink:#e6ebf3; --muted:#93a0b5; --line:#24314a;
+    --brand:#0a1a38; --brand2:#2a4b8a; --brandInk:#fff; --gold:#e0a526; --goldInk:#e0a526;
+    --warn:#f0a070; --warnBg:#3a2116; --soft:#1b2740; --softInk:#c9d6ee;
+    --alertBg:#33260f; --alertLine:#6b4f1a; --alertInk:#f3d29a;
+    --shadow:none; color-scheme:dark;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{margin:0;background:var(--bg);color:var(--ink);
-    font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+    font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif}
   header{position:sticky;top:0;z-index:5;background:var(--brand);color:#fff;border-bottom:3px solid var(--gold);
-    padding:calc(10px + env(safe-area-inset-top)) 14px 0}
-  header h1{margin:0 0 8px;font-size:19px;font-weight:650;display:flex;justify-content:space-between;align-items:center}
-  header h1 small{font-weight:400;font-size:13px;opacity:.85}
-  nav{display:flex;gap:2px}
-  nav button{flex:1;background:transparent;border:0;color:#c3cde0;padding:10px 4px;font:inherit;font-size:15px;
-    border-bottom:3px solid transparent;cursor:pointer}
-  nav button.on{color:#fff;border-bottom-color:var(--gold);font-weight:600}
-  main{max-width:760px;margin:0 auto;padding:12px 12px 90px}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
-  .card h2{margin:0 0 10px;font-size:17px}
+    padding:calc(12px + env(safe-area-inset-top)) 16px 12px}
+  header h1{margin:0;font-size:20px;font-weight:700;letter-spacing:-.01em;display:flex;justify-content:space-between;align-items:center;gap:10px}
+  header h1 .brandmark{display:flex;align-items:center;gap:9px}
+  header h1 svg{flex:0 0 26px}
+  header h1 small{font-weight:500;font-size:13px;opacity:.85}
+  /* Bottom tab bar, like a phone app */
+  nav{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;background:var(--card);border-top:1px solid var(--line);
+    padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
+  nav button{flex:1;background:transparent;border:0;color:var(--muted);padding:6px 2px 4px;font:inherit;font-size:12px;font-weight:600;
+    display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;min-height:52px}
+  nav button svg{width:25px;height:25px}
+  nav button.on{color:var(--brand2)}
+  :root[data-theme="dark"] nav button.on{color:var(--gold)}
+  nav button.on svg{stroke-width:2.3}
+  main{max-width:760px;margin:0 auto;padding:14px 14px calc(96px + env(safe-area-inset-bottom))}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px;box-shadow:var(--shadow)}
+  .card h2{margin:0 0 10px;font-size:17px;letter-spacing:-.01em}
   .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   .row > *{flex:1 1 auto}
-  label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px;font-weight:600}
-  input,select,textarea{width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink)}
-  textarea{min-height:70px;resize:vertical}
-  input[type=checkbox]{width:22px;height:22px;flex:0 0 22px;margin:0}
-  .check{display:flex;gap:10px;align-items:center;margin:8px 0;font-size:15px;color:var(--ink);font-weight:400}
-  button.btn{font:inherit;font-size:15px;border:0;border-radius:9px;padding:11px 14px;cursor:pointer;
-    background:var(--brand2);color:#fff;font-weight:600}
-  button.btn.ghost{background:var(--soft);color:var(--brand)}
-  button.btn.warn{background:#fbe9df;color:var(--warn)}
-  button.btn.small{padding:7px 10px;font-size:14px}
-  .chips{display:flex;flex-wrap:wrap;gap:6px}
-  .chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 11px;font-size:14px;cursor:pointer}
+  label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px;font-weight:600}
+  input,select,textarea{width:100%;font:inherit;font-size:16px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--field);color:var(--ink)}
+  input:focus,select:focus,textarea:focus{outline:2px solid var(--gold);outline-offset:0;border-color:transparent}
+  textarea{min-height:76px;resize:vertical}
+  input[type=checkbox]{width:24px;height:24px;flex:0 0 24px;margin:0;accent-color:var(--brand2)}
+  .check{display:flex;gap:10px;align-items:center;margin:10px 0;font-size:15px;color:var(--ink);font-weight:500}
+  button.btn{font:inherit;font-size:16px;border:0;border-radius:11px;padding:13px 16px;min-height:48px;cursor:pointer;
+    background:var(--brand2);color:var(--brandInk);font-weight:650}
+  button.btn:active{transform:scale(.98)}
+  button.btn.ghost{background:var(--soft);color:var(--softInk)}
+  button.btn.warn{background:var(--warnBg);color:var(--warn)}
+  button.btn.small{padding:9px 12px;min-height:42px;font-size:15px}
+  button.btn.wide{width:100%}
+  .chips{display:flex;flex-wrap:wrap;gap:7px}
+  .chip{border:1px solid var(--line);background:var(--field);color:var(--ink);border-radius:999px;padding:9px 14px;font-size:15px;cursor:pointer;font-weight:500}
   .chip.on{background:var(--brand2);color:#fff;border-color:var(--brand2)}
   .times{display:grid;grid-template-columns:1fr;gap:8px}
   .time{display:flex;gap:8px;align-items:center}
   .time span{flex:0 0 112px;font-size:14px;color:var(--muted);font-weight:600}
   .time input{flex:1}
   .time button{flex:0 0 auto}
-  .out{white-space:pre-wrap;background:var(--soft);border-radius:9px;padding:12px;font-size:15px;margin:6px 0 8px}
+  .out{white-space:pre-wrap;background:var(--soft);color:var(--ink);border-radius:10px;padding:13px;font-size:15px;margin:6px 0 10px}
   .evhead{display:flex;justify-content:space-between;align-items:center;gap:8px}
-  .badge{font-size:12px;padding:3px 8px;border-radius:999px;background:var(--soft);color:var(--brand);font-weight:600}
-  .list .item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px;border:1px solid var(--line);
-    border-radius:10px;background:#fff;margin-bottom:8px;cursor:pointer}
+  .badge{font-size:12px;padding:4px 9px;border-radius:999px;background:var(--soft);color:var(--softInk);font-weight:700;white-space:nowrap}
+  .badge.visit{background:rgba(206,142,0,.14);color:var(--goldInk)}
+  .list .item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px;border:1px solid var(--line);
+    border-radius:12px;background:var(--card);margin-bottom:8px;cursor:pointer;box-shadow:var(--shadow)}
   .list .item b{font-size:16px}
   .muted{color:var(--muted);font-size:14px}
   .note{font-size:13px;color:var(--muted)}
-  .alert{background:#fff4e5;border:1px solid #f1c48f;color:#7a4510;border-radius:9px;padding:9px 11px;font-size:14px;margin-top:8px}
-  .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#1d2a30;color:#fff;
-    padding:10px 16px;border-radius:999px;font-size:15px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20}
-  .toast.show{opacity:1}
+  .alert{background:var(--alertBg);border:1px solid var(--alertLine);color:var(--alertInk);border-radius:10px;padding:10px 12px;font-size:14px;margin-top:8px}
+  .toast{position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#14213a;color:#fff;
+    padding:11px 16px;border-radius:999px;font-size:15px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20;
+    display:flex;gap:14px;align-items:center;white-space:nowrap;box-shadow:0 4px 16px rgba(0,0,0,.25)}
+  .toast.show{opacity:1;pointer-events:auto}
+  .toast button{background:transparent;border:0;color:#f3c25a;font:inherit;font-weight:700;padding:0;cursor:pointer}
+  /* Shift summary */
+  .summary{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;margin-bottom:14px}
+  .summary div{background:var(--soft);border-radius:10px;padding:10px 4px}
+  .summary b{display:block;font-size:22px;line-height:1.1;color:var(--ink)}
+  .summary span{font-size:12px;color:var(--muted);font-weight:600}
+  .seg{display:flex;background:var(--soft);border-radius:10px;padding:3px;gap:3px}
+  .seg button{flex:1;border:0;background:transparent;color:var(--ink);font:inherit;font-size:15px;padding:9px;border-radius:8px;cursor:pointer}
+  .seg button.on{background:var(--card);font-weight:700;box-shadow:var(--shadow)}
   table{width:100%;border-collapse:collapse;font-size:15px}
-  td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
+  td,th{padding:9px 6px;border-bottom:1px solid var(--line);text-align:left}
   th{font-size:13px;color:var(--muted)}
   td.num,th.num{text-align:right}
-  .big{font-size:22px;font-weight:700}
+  .big{font-size:24px;font-weight:700}
   .hide{display:none}
 </style>
 </head>
 <body>
 <header>
-  <h1>On-Call Helper <small id="shiftLabel"></small></h1>
-  <nav>
-    <button data-tab="events" class="on">Calls</button>
-    <button data-tab="report">Report</button>
-    <button data-tab="miles">Mileage</button>
-    <button data-tab="settings">Settings</button>
-  </nav>
+  <h1><span class="brandmark">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0a2f63"/><path d="M19.5 7.5a9 9 0 1 0 5 15.6A10 10 0 0 1 19.5 7.5z" fill="#CE8E00"/><path d="M21 12v6M18 15h6" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>
+    On-Call Notes</span><small id="shiftLabel"></small></h1>
 </header>
+<nav>
+  <button data-tab="events" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg>Calls</button>
+  <button data-tab="report"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8M8 9h2"/></svg>Report</button>
+  <button data-tab="miles"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17h14M6 17l1.5-5h9L18 17"/><path d="M3 17v2a1 1 0 0 0 1 1h2v-3M21 17v2a1 1 0 0 1-1 1h-2v-3M7.5 12 9 8h6l1.5 4"/></svg>Mileage</button>
+  <button data-tab="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</button>
+</nav>
 
 <main>
   <!-- CALLS LIST -->
   <section id="tab-events">
     <div class="card">
-      <div class="row">
-        <button class="btn" id="newCall">+ New call (time it now)</button>
-      </div>
+      <div class="summary" id="summary"></div>
+      <button class="btn wide" id="newCall">+ New call</button>
       <p class="note" style="margin:10px 0 0">Use initials or “Pt A” only. No names, birth dates, record numbers or addresses. Everything stays on this device.</p>
     </div>
     <div class="list" id="eventList"></div>
@@ -272,6 +306,13 @@
       <p class="note">“Email to work” opens a ready-made email in your phone's mail app. You still press Send yourself.</p>
     </div>
     <div class="card">
+      <h2>Appearance</h2>
+      <div class="seg" id="themeSeg">
+        <button data-v="auto">Auto</button><button data-v="light">Day</button><button data-v="dark">Night</button>
+      </div>
+      <p class="note">Auto follows your phone's light or dark setting.</p>
+    </div>
+    <div class="card">
       <h2>Privacy</h2>
       <p class="note" style="margin-top:0">Your notes are saved only in this browser on this device. Nothing is sent anywhere unless you press Copy or Email. When the report is posted, clear the shift.</p>
       <div class="row">
@@ -319,7 +360,11 @@
   function today(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
   function nowHHMM(){ const d=new Date(); return String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0'); }
   function uid(){ return Math.random().toString(36).slice(2,9); }
-  function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove('show'),1600); }
+  function toast(msg, actionLabel, action){
+    const t=$('toast'); t.textContent=msg;
+    if (actionLabel){ const b=document.createElement('button'); b.textContent=actionLabel; b.onclick=()=>{ t.classList.remove('show'); action(); }; t.appendChild(b); }
+    t.classList.add('show'); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove('show'), actionLabel ? 6000 : 1600);
+  }
   function cap(s){ s=(s||'').trim(); return s ? s[0].toUpperCase()+s.slice(1) : s; }
   function sentence(s){ s=(s||'').trim(); if(!s) return ''; s=cap(s); return /[.!?]$/.test(s) ? s : s+'.'; }
   function lower1(s){ s=(s||'').trim(); return s ? s[0].toLowerCase()+s.slice(1) : s; }
@@ -347,15 +392,26 @@
   function kindName(k){ return k==='visit' ? 'PRN visit' : k==='death' ? 'Death visit' : 'Phone call'; }
   function renderList(){
     $('shiftLabel').textContent = niceDate(S.settings.date);
+    renderSummary();
     const el = $('eventList');
     if (!S.events.length){ el.innerHTML = '<div class="card muted">No calls yet. Tap “New call” when the phone rings.</div>'; return; }
     el.innerHTML = '';
     sorted().forEach(e => {
       const d = document.createElement('div'); d.className='item';
-      d.innerHTML = `<div><b>${esc(fmtTime(e.tCall)||'––––')} · ${esc(e.label||'Pt ?')}</b><div class="muted">${esc(shortLine(e))}</div></div><span class="badge">${kindName(e.kind)}</span>`;
+      d.innerHTML = `<div><b>${esc(fmtTime(e.tCall)||'––––')} · ${esc(e.label||'Pt ?')}</b><div class="muted">${esc(shortLine(e))}</div></div><span class="badge${e.kind!=='phone'?' visit':''}">${kindName(e.kind)}</span>`;
       d.onclick = () => openEvent(e.id);
       el.appendChild(d);
     });
+  }
+  function mins(t){ t=fmtTime(t); return t.length===4 ? (+t.slice(0,2))*60 + (+t.slice(2)) : null; }
+  function renderSummary(){
+    const visits = S.events.filter(e=>e.kind!=='phone');
+    let m = 0; visits.forEach(e => { const a=mins(e.tArrive), l=mins(e.tLeave); if (a!==null && l!==null) m += (l-a+1440)%1440; });
+    const miles = legs().reduce((t,l)=>t+(l.mi||0),0);
+    const hrs = m ? (m/60).toFixed(1) : '0';
+    $('summary').innerHTML =
+      `<div><b>${S.events.length}</b><span>calls</span></div><div><b>${visits.length}</b><span>visits</span></div>` +
+      `<div><b>${miles ? Math.round(miles) : 0}</b><span>miles</span></div><div><b>${hrs}</b><span>hrs on visits</span></div>`;
   }
   function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 
@@ -480,10 +536,11 @@
   });
   $('backToList').onclick = () => show('events');
   $('deleteEvent').onclick = () => {
-    if (!confirm('Delete this call?')) return;
+    const before = JSON.stringify(S);
     S.events = S.events.filter(e => e.id!==currentId);
     S.miles.stops = S.miles.stops.filter(s => s.eventId!==currentId);
     save(); show('events');
+    toast('Call deleted', 'Undo', () => { S = JSON.parse(before); save(); show('events'); });
   };
 
   // ---------- writing the notes ----------
@@ -645,17 +702,28 @@ ${cleanSpeech(e.spoken)}`;
     const inputs = $('stopList').querySelectorAll('input'); inputs[inputs.length-1]?.focus();
   };
 
+  // ---------- appearance ----------
+  function applyTheme(){
+    const pref = S.settings.theme || 'auto';
+    const dark = pref==='dark' || (pref==='auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    document.querySelector('meta[name=theme-color]').content = dark ? '#0a1a38' : '#002554';
+    document.querySelectorAll('#themeSeg button').forEach(b => b.classList.toggle('on', b.dataset.v===pref));
+  }
+  document.querySelectorAll('#themeSeg button').forEach(b => b.onclick = () => { S.settings.theme = b.dataset.v; save(); applyTheme(); });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+
   // ---------- settings ----------
   function renderSettings(){ $('s-date').value=S.settings.date; $('s-name').value=S.settings.name; $('s-email').value=S.settings.email; }
   ['date','name','email'].forEach(k => $('s-'+k).oninput = e => { S.settings[k]=e.target.value; save(); $('shiftLabel').textContent=niceDate(S.settings.date); });
   $('clearShift').onclick = () => {
     if (!confirm('Erase every call, note and mileage entry for this shift? This cannot be undone.')) return;
-    const keep = { name:S.settings.name, email:S.settings.email };
+    const keep = { name:S.settings.name, email:S.settings.email, theme:S.settings.theme };
     S = blankShift(); Object.assign(S.settings, keep); save(); toast('Shift erased'); show('events');
   };
   $('loadDemo').onclick = () => {
     if (S.events.length && !confirm('Replace this shift with practice data?')) return;
-    const keep = { name:S.settings.name, email:S.settings.email };
+    const keep = { name:S.settings.name, email:S.settings.email, theme:S.settings.theme };
     S = demoShift(); Object.assign(S.settings, keep); save(); toast('Practice data loaded'); show('events');
   };
 
@@ -704,6 +772,7 @@ ${cleanSpeech(e.spoken)}`;
     return s;
   }
 
+  applyTheme();
   show('events');
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
 })();
