@@ -314,7 +314,7 @@
     <div class="card">
       <div id="reportRefillWarn" class="alert hide" style="margin:0 0 12px"></div>
       <h2>Morning Teams report</h2>
-      <p class="note" style="margin-top:0">Every call from this shift, in time order. Copy it into the group chat.</p>
+      <p class="note" style="margin-top:0">Compiled from every call this shift, in time order with a blank line between each. Copy it and paste into the Teams chat.</p>
       <div class="out" id="outReport"></div>
       <div class="row">
         <button class="btn" data-copy="outReport">Copy report</button>
@@ -462,8 +462,14 @@
 
   // ---------- events list ----------
   function sorted(){
-    // On-call runs overnight: times after noon come before times before noon.
-    const key = e => { const t=+fmtTime(e.tCall||'') || 0; return t < 1200 ? t + 2400 : t; };
+    // Time order counted from when the shift began, so an overnight shift (1919, 2240, 0115)
+    // and a daytime weekend shift (0830, 1145, 1500) both read in the order they happened.
+    // The shift's start is taken as two hours before the first call was entered.
+    const mins = t => { const s=fmtTime(t); return s.length===4 ? (+s.slice(0,2))*60 + (+s.slice(2)) : null; };
+    let start = 12*60;
+    if (DEMO) start = 17*60;
+    else if (S.started){ const d=new Date(S.started); start = (d.getHours()*60 + d.getMinutes() - 120 + 1440) % 1440; }
+    const key = e => { const m=mins(e.tCall); return m===null ? 9999 : (m - start + 1440) % 1440; };
     return [...S.events].sort((a,b) => key(a)-key(b));
   }
   function kindName(k){ return k==='visit' ? 'PRN visit' : k==='death' ? 'Death visit' : 'Phone call'; }
