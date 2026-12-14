@@ -117,9 +117,23 @@
         <div class="time visitOnly"><span>Left</span><input id="f-tLeave" inputmode="numeric" placeholder="2050"><button class="btn small" data-now="f-tLeave">Now</button></div>
         <div class="time deathOnly"><span>Time of death</span><input id="f-tTod" inputmode="numeric" placeholder="0312"><button class="btn small" data-now="f-tTod">Now</button></div>
       </div>
+
+      <label>How do you want to enter it?</label>
+      <div class="chips" id="f-mode">
+        <button class="chip" data-v="speak">🎤 Speak it</button>
+        <button class="chip" data-v="form">Fill in boxes</button>
+      </div>
     </div>
 
-    <div class="card">
+    <div class="card speakOnly">
+      <h2>Tell it like you'd chart it</h2>
+      <button class="btn" id="micBtn" style="width:100%;font-size:17px;padding:14px">🎤 Start talking</button>
+      <textarea id="f-spoken" style="min-height:180px;margin-top:10px"
+        placeholder="Facility RN contacted hospice at 1919 to report that patient had a fall and hit her head. PRN visit performed. Patient found lying in bed…"></textarea>
+      <p class="note">Say “patient”, never their name. If the button doesn't work, tap inside the box and use the 🎤 on your keyboard. Your words are tidied up below, and you can fix anything by typing.</p>
+    </div>
+
+    <div class="card formOnly">
       <h2>The call</h2>
       <label>Who called</label>
       <select id="f-caller">
@@ -131,13 +145,9 @@
       <label>Reason for call (“to report that…”)</label>
       <div class="chips" id="reasonChips"></div>
       <textarea id="f-reason" placeholder="patient had a fall and hit her head" style="margin-top:6px"></textarea>
-
-      <label>Short line for Teams</label>
-      <input id="f-short" placeholder="Fall with head skin tear – PRN visit, dressed">
-      <p class="note">Leave blank and one is made from the reason.</p>
     </div>
 
-    <div class="card">
+    <div class="card formOnly">
       <h2>What you found and did</h2>
       <label class="visitOnly">Patient found…</label>
       <textarea id="f-found" class="visitOnly" placeholder="lying in bed with a bandage on her forehead"></textarea>
@@ -182,16 +192,16 @@
     <div class="card">
       <h2>Chart note</h2>
       <div class="out" id="outChart"></div>
-      <div class="row">
-        <button class="btn" data-copy="outChart">Copy chart note</button>
-        <button class="btn ghost" id="emailEvent">Email to work</button>
-      </div>
+      <button class="btn" data-copy="outChart">Copy chart note</button>
     </div>
     <div class="card">
       <h2>Teams entry</h2>
-      <div class="out" id="outTeams"></div>
+      <label style="margin-top:0">Short line (optional)</label>
+      <input id="f-short" placeholder="Fall with head skin tear – PRN visit, dressed">
+      <div class="out" id="outTeams" style="margin-top:10px"></div>
       <button class="btn" data-copy="outTeams">Copy Teams entry</button>
     </div>
+    <button class="btn" id="emailEvent" style="width:100%;font-size:17px;padding:15px">✉️ Email both to work</button>
   </section>
 
   <!-- REPORT -->
@@ -345,12 +355,13 @@
     const e = { id: uid(), label: 'Pt ' + String.fromCharCode(65 + (n % 26)), kind:'phone', tCall: nowHHMM(),
       tArrive:'', tLeave:'', tTod:'', caller:'Facility RN', callerOther:'', reason:'', short:'',
       found:'', assess:'', did:'', vitals:'baseline', vitalsText:'', pain:'denies', painText:'',
-      instructWho:'facility staff', instruct:'', understood:true, meds:true, callback:false, extra:'' };
+      instructWho:'facility staff', instruct:'', understood:true, meds:true, callback:false, extra:'',
+      mode:'speak', spoken:'', kindSet:false };
     S.events.push(e); save(); openEvent(e.id);
   };
 
   // ---------- event editor ----------
-  const FIELDS = ['label','tCall','tArrive','tLeave','tTod','caller','callerOther','reason','short','found','assess','did',
+  const FIELDS = ['spoken','label','tCall','tArrive','tLeave','tTod','caller','callerOther','reason','short','found','assess','did',
     'vitals','vitalsText','pain','painText','instructWho','instruct','understood','meds','callback','extra'];
   function cur(){ return S.events.find(e => e.id===currentId); }
 
@@ -361,6 +372,12 @@
   }
   function syncEditor(){
     const e = cur(); if(!e) return;
+    const mode = modeOf(e);
+    document.querySelectorAll('#f-mode .chip').forEach(c => c.classList.toggle('on', c.dataset.v===mode));
+    document.querySelectorAll('.speakOnly').forEach(x => x.classList.toggle('hide', mode!=='speak'));
+    document.querySelectorAll('.formOnly').forEach(x => x.classList.toggle('hide', mode!=='form'));
+    if ($('f-spoken').value !== (e.spoken||'')) $('f-spoken').value = e.spoken||'';
+    if (document.activeElement !== $('f-tCall')) $('f-tCall').value = e.tCall||'';
     document.querySelectorAll('#f-kind .chip').forEach(c => c.classList.toggle('on', c.dataset.v===e.kind));
     document.querySelectorAll('.visitOnly').forEach(x => x.classList.toggle('hide', e.kind==='phone'));
     document.querySelectorAll('.deathOnly').forEach(x => x.classList.toggle('hide', e.kind!=='death'));
@@ -379,7 +396,67 @@
       const e = cur(); e[f] = el.type==='checkbox' ? el.checked : el.value; save(); syncEditor();
     });
   });
-  document.querySelectorAll('#f-kind .chip').forEach(c => c.onclick = () => { cur().kind = c.dataset.v; save(); syncEditor(); });
+  document.querySelectorAll('#f-kind .chip').forEach(c => c.onclick = () => { cur().kind = c.dataset.v; cur().kindSet = true; save(); syncEditor(); });
+  document.querySelectorAll('#f-mode .chip').forEach(c => c.onclick = () => { cur().mode = c.dataset.v; save(); syncEditor(); });
+  $('f-spoken').addEventListener('input', () => { readSpeech(cur()); save(); syncEditor(); });
+
+  // ---------- speaking ----------
+  function modeOf(e){ return e.mode || 'form'; }
+  // Pick up the call time and the kind of call from what was said.
+  function readSpeech(e){
+    const t = (e.spoken||'');
+    const tm = findTime(t); if (tm) e.tCall = tm;
+    if (!e.kindSet){
+      if (/pronounc|time of death|death visit|no respirations/i.test(t)) e.kind = 'death';
+      else if (/\bvisit\b|arrived|on site|found (lying|sitting|in )/i.test(t)) e.kind = 'visit';
+      else e.kind = 'phone';
+    }
+  }
+  function to24(h, m, ap){
+    h = +h; if (ap){ ap = ap.toLowerCase()[0]; if (ap==='p' && h<12) h+=12; if (ap==='a' && h===12) h=0; }
+    return String(h).padStart(2,'0') + m;
+  }
+  function findTime(t){
+    let m = t.match(/\b(\d{1,2}):?(\d{2})\s*(a\.?\s?m\.?|p\.?\s?m\.?)/i);
+    if (m) return to24(m[1], m[2], m[3]);
+    m = t.match(/\b(?:at|@)\s*(\d{1,2}):(\d{2})\b/i) || t.match(/\b([01]\d|2[0-3]):?([0-5]\d)\b(?!\s*(?:mg|ml|cm|mm|%|\/))/);
+    return m ? to24(m[1], m[2]) : '';
+  }
+  // Tidy dictated text: military times, common medical words, sentence capitals.
+  function cleanSpeech(t){
+    t = (t||'').replace(/\s+/g,' ').trim();
+    if (!t) return '';
+    t = t.replace(/\b(\d{1,2}):?(\d{2})\s*(a\.?\s?m\.?|p\.?\s?m\.?)(?=\W|$)/gi, (_,h,m,ap) => to24(h,m,ap));
+    t = t.replace(/\b(at|@)\s*(\d{1,2}):(\d{2})\b/gi, (_,a,h,m) => a + ' ' + to24(h,m));
+    t = t.replace(/\bP\.?\s?R\.?\s?[NM]\b\.?/g,'PRN').replace(/\bR\.?\s?N\.?(?=\s|$|[,;])/g,'RN')
+         .replace(/\bprn\b/g,'PRN').replace(/\brn\b/g,'RN').replace(/\bO two\b|\bo2\b/gi,'O2')
+         .replace(/\bM\.?\s?D\.?(?=\s|$|[,;])/g,'MD').replace(/\b(\d+) over (\d+)\b/g,'$1/$2');
+    t = t.replace(/\b(verbalized understanding)\s+(?=[a-z])/gi, '$1. ');
+    t = t.replace(/(^|[.!?]\s+)([a-z])/g, (_,a,b) => a + b.toUpperCase());
+    if (!/[.!?]$/.test(t)) t += '.';
+    return t;
+  }
+
+  // Speech to text, using the phone's own dictation when the browser offers it.
+  const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let rec = null, listening = false;
+  function setMic(on){ listening = on; $('micBtn').textContent = on ? '■ Stop' : '🎤 Start talking'; $('micBtn').classList.toggle('warn', on); }
+  $('micBtn').onclick = () => {
+    if (!Rec){ $('f-spoken').focus(); toast('Tap the 🎤 on your keyboard'); return; }
+    if (listening){ setMic(false); rec && rec.stop(); return; }
+    rec = new Rec(); rec.lang = 'en-US'; rec.continuous = true; rec.interimResults = false;
+    rec.onresult = ev => {
+      let add = '';
+      for (let i = ev.resultIndex; i < ev.results.length; i++) if (ev.results[i].isFinal) add += ev.results[i][0].transcript;
+      if (!add.trim()) return;
+      const e = cur(); const before = (e.spoken||'').trimEnd();
+      e.spoken = (before ? before + (/[.!?]$/.test(before) ? ' ' : '. ') : '') + add.trim();
+      readSpeech(e); save(); syncEditor();
+    };
+    rec.onerror = ev => { setMic(false); if (ev.error==='not-allowed') toast('Allow the microphone, or use the keyboard 🎤'); };
+    rec.onend = () => { if (listening) { try { rec.start(); } catch(_) { setMic(false); } } };
+    try { rec.start(); setMic(true); } catch(_) { setMic(false); $('f-spoken').focus(); toast('Tap the 🎤 on your keyboard'); }
+  };
   document.querySelectorAll('[data-now]').forEach(b => b.onclick = () => {
     const id=b.dataset.now, f=id.slice(2); $(id).value = nowHHMM(); cur()[f] = $(id).value; save(); syncEditor(); toast('Time recorded');
   });
@@ -429,8 +506,9 @@
     if (e.extra.trim()) out.push(sentence(e.extra));
     return out;
   }
+  function narrative(e){ return modeOf(e)==='speak' ? (cleanSpeech(e.spoken) || '(Nothing said yet.)') : bodySentences(e).join(' '); }
   function chartNote(e){
-    const lines = [bodySentences(e).join(' ')];
+    const lines = [narrative(e)];
     if (e.kind!=='phone'){
       const a=fmtTime(e.tArrive), l=fmtTime(e.tLeave);
       if (a || l) lines.push(`Arrived ${a||'____'}. Departed ${l||'____'}.`);
@@ -439,15 +517,21 @@
   }
   function shortLine(e){
     if (e.short.trim()) return e.short.trim();
+    if (modeOf(e)==='speak'){
+      const said = cleanSpeech(e.spoken);
+      const m = said.match(/to report (?:that )?(?:the )?(?:patient )?(?:had |was |is |has )?(?:having |been )?(?:an? )?([^.]+)/i);
+      const first = m ? m[1] : (said.split(/[.!?]/)[0] || 'Call');
+      return cap(first.trim().slice(0, 80)) + ' – ' + kindName(e.kind).replace(/^Phone call/,'phone call').replace(/^Death/,'death');
+    }
     const r = cap((e.reason||'Call').replace(/^(that\s+)?(the\s+)?patient\s+(was\s+|had\s+|is\s+)?(having\s+)?/i,'').replace(/^they had\s+/i,''));
-    return `${r} – ${kindName(e.kind).toLowerCase()}`;
+    return `${r} – ${kindName(e.kind).replace(/^Phone call/,"phone call").replace(/^Death/,"death")}`;
   }
   function teamsEntry(e){
     let s = `${fmtTime(e.tCall)||'____'} – ${e.label||'Pt ?'} – ${shortLine(e)}`;
     if (e.kind!=='phone'){
       const a=fmtTime(e.tArrive), l=fmtTime(e.tLeave);
       if (a||l) s += ` (on site ${a||'____'}–${l||'____'})`;
-      s += '\n' + bodySentences(e).join(' ');
+      s += '\n' + narrative(e);
     }
     return s;
   }
