@@ -227,7 +227,8 @@
       <p class="note">Say “patient”, never their name. If the button doesn't work, tap inside the box and use the 🎤 on your keyboard. Your words are tidied up below, and you can fix anything by typing.</p>
 
       <button class="btn ghost" id="polishBtn" style="width:100%;margin-top:4px">✨ Polish with Claude</button>
-      <ol class="steps small" style="margin-top:10px">
+      <p class="note hide" id="claudeDirect" style="margin-top:8px">Claude writes the chart note and the Teams line from what you said. Read both before you save.</p>
+      <ol class="steps small" id="claudeSteps" style="margin-top:10px">
         <li><span>Tap <b>Polish with Claude</b>. Your words and the instructions are copied, and Claude opens.</span></li>
         <li><span>In Claude, press and hold the message box, tap <b>Paste</b>, then send. No need to say it again.</span></li>
         <li><span>When Claude answers, copy its answer (the copy button under it, or press and hold).</span></li>
@@ -408,6 +409,18 @@
       <p class="note">“Send” opens a ready-made message in your phone's mail app. You still press Send yourself.</p>
     </div>
     <div class="card">
+      <h2>Claude (optional)</h2>
+      <p class="note" style="margin-top:0">With your own Claude API key, one tap turns your dictation into the chart note and the Teams line. Without a key, the copy-and-paste way still works.</p>
+      <label>Claude API key</label>
+      <input id="s-claudeKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-…">
+      <div class="row" style="margin-top:8px">
+        <button class="btn ghost" id="claudeTest">Test key</button>
+        <button class="btn ghost" id="claudeForget">Remove key</button>
+      </div>
+      <p class="note" id="claudeKeyNote"></p>
+      <p class="note">Get a key at console.anthropic.com. That's a pay-as-you-go account, separate from the Claude app; each note costs about 2 cents. Set a monthly spending limit there. The key stays on this phone only: it is never put in notes, emails or the report, and End shift doesn't erase it.</p>
+    </div>
+    <div class="card">
       <h2>Appearance</h2>
       <div class="seg" id="themeSeg">
         <button data-v="auto">Auto</button><button data-v="light">Day</button><button data-v="dark">Night</button>
@@ -416,7 +429,7 @@
     </div>
     <div class="card">
       <h2>Privacy</h2>
-      <p class="note" style="margin-top:0">Your notes are saved only in this browser on this device. Nothing is sent anywhere unless you press Copy or Send. When the report is posted, clear the shift.</p>
+      <p class="note" style="margin-top:0">Your notes are saved only in this browser on this device. Nothing is sent anywhere unless you press Copy, Send, or the Claude button. When the report is posted, clear the shift.</p>
       <div class="row">
         <button class="btn erase" id="clearShift"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg> End shift &amp; erase notes</button>
       </div>
@@ -568,7 +581,7 @@
     }
     currentId = id; const e = cur();
     FIELDS.forEach(f => { const el=$('f-'+f); if(!el) return; if(el.type==='checkbox') el.checked=!!e[f]; else el.value=e[f]??''; });
-    show('edit'); syncEditor(); renderRefillEditor(); syncSaveState();
+    show('edit'); syncEditor(); renderRefillEditor(); syncSaveState(); syncClaudeUI();
   }
   function isDirty(){ return !!S.draft && JSON.stringify(S.draft.data) !== S.draft.orig; }
   function syncSaveState(){
@@ -820,6 +833,7 @@ ${cleanSpeech(e.spoken)}`;
   $('polishBtn').onclick = () => {
     const e = cur();
     if (!(e.spoken||'').trim()){ toast('Say or type the call first'); return; }
+    if (claudeKey()) { writeWithClaude(); return; }
     const text = polishPrompt(e);
     // Start the copy and open Claude in the same tap so the phone allows both.
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).catch(()=>{});
@@ -981,7 +995,105 @@ ${cleanSpeech(e.spoken)}`;
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 
   // ---------- settings ----------
-  function renderSettings(){ $('s-date').value=S.settings.date; $('s-name').value=S.settings.name; $('s-email').value=S.settings.email; }
+  function renderSettings(){ $('s-date').value=S.settings.date; $('s-name').value=S.settings.name; $('s-email').value=S.settings.email; $('s-claudeKey').value=claudeKey(); keyNote(); }
+
+  // ---------- Claude, directly (the nurse's own API key, kept on this phone only) ----------
+  // The key lives in its own storage slot: never in the shift data, so it is never in a note,
+  // email or report, and erasing a shift leaves it alone.
+  const KEY_SLOT = 'oncall-helper-claude-key';
+  const MODEL = 'claude-opus-5-5';
+  function claudeKey(){ return (localStorage.getItem(KEY_SLOT) || '').trim(); }
+  function keyNote(msg){ $('claudeKeyNote').textContent = msg || (claudeKey() ? 'Key saved on this phone. The Claude button now writes your notes directly.' : 'No key yet.'); }
+  function syncClaudeUI(){
+    const direct = !!claudeKey();
+    if (!$('polishBtn').disabled) $('polishBtn').textContent = direct ? '✨ Write it up with Claude' : '✨ Polish with Claude';
+    $('claudeDirect').classList.toggle('hide', !direct);
+    $('claudeSteps').classList.toggle('hide', direct);
+    $('pasteBtn').classList.toggle('hide', direct);
+  }
+  $('s-claudeKey').addEventListener('input', () => {
+    const v = $('s-claudeKey').value.trim();
+    if (v) localStorage.setItem(KEY_SLOT, v); else localStorage.removeItem(KEY_SLOT);
+    keyNote(); syncClaudeUI();
+  });
+  $('claudeForget').onclick = () => { localStorage.removeItem(KEY_SLOT); $('s-claudeKey').value = ''; keyNote('Key removed from this phone.'); syncClaudeUI(); };
+
+  // The official Claude SDK, bundled with the app and loaded the first time it's needed.
+  let claudeSdk = null;
+  async function claudeClient(){
+    if (!claudeSdk) claudeSdk = await import('./vendor/claude-sdk.mjs');
+    // A personal tool: the nurse's own key in their own browser, so calling from the browser is intended.
+    return new claudeSdk.Anthropic({ apiKey: claudeKey(), dangerouslyAllowBrowser: true, timeout: 90 * 1000 });
+  }
+  function claudeTrouble(err){
+    const A = claudeSdk && claudeSdk.Anthropic;
+    if (!A) return 'Couldn\'t load Claude. Check your signal and try again.';
+    if (err instanceof A.AuthenticationError || err instanceof A.PermissionDeniedError) return 'Claude didn\'t accept the key. Check it in Settings.';
+    if (err instanceof A.RateLimitError) return 'Claude is busy. Try again in a minute.';
+    if (err instanceof A.BadRequestError) return /credit|billing/i.test(err.message) ? 'Your Claude account needs credit. Add some at console.anthropic.com.' : 'Claude couldn\'t take that request. Try again, or use your own words.';
+    if (err instanceof A.APIConnectionError) return 'Couldn\'t reach Claude (no signal?). Try again, or use your own words.';
+    if (err instanceof A.APIError) return `Claude had a problem (${err.status || 'error'}). Try again in a moment.`;
+    return 'Something went wrong with Claude. Your words are still here.';
+  }
+  $('claudeTest').onclick = async () => {
+    if (!claudeKey()){ keyNote('Paste your key first.'); return; }
+    keyNote('Checking…');
+    try { const client = await claudeClient(); await client.models.retrieve(MODEL); keyNote('Key works ✓ The Claude button now writes your notes directly.'); }
+    catch (err) { keyNote(claudeTrouble(err)); }
+  };
+
+  const NOTE_FORMAT = {
+    type: 'object',
+    properties: {
+      chart_note: { type: 'string', description: 'The formal on-call chart note: one paragraph.' },
+      teams_line: { type: 'string', description: 'One short line for the morning Teams on-call report.' },
+    },
+    required: ['chart_note', 'teams_line'],
+    additionalProperties: false,
+  };
+  const CLAUDE_SYSTEM = `You turn a hospice on-call nurse's dictation into two pieces of documentation.
+
+chart_note: a formal on-call chart note. Third person, past tense, plain sentences in one paragraph, like this example:
+"Facility RN contacted hospice at 1919 to report that patient had a fall and hit her head. PRN visit performed. Patient found lying in bed with a bandage on her forehead. Skin flap reapproximated and covered with a bandage. Patient's vitals are within baseline for patient. Patient denies pain. RN instructed facility staff to continue to monitor. Staff verbalized understanding. Medications or medication supply is adequate at this time."
+
+teams_line: one short line for the morning Teams on-call report: the problem and what was done, then " – " and the type of call, like "Fall, 1.5 cm forehead skin tear – PRN visit, dressed" or "Family question about PRN lorazepam timing – phone support". Keep it under 15 words, and don't start it with the time (the app adds the time).
+
+For both: keep every fact the nurse said and add nothing they didn't say. Use military time (1919, not 7:19 PM). Refer to the patient only as "patient", never by name or initials.`;
+
+  async function writeWithClaude(){
+    const e = cur(), id = e.id, btn = $('polishBtn');
+    const a = fmtTime(e.tArrive), l = fmtTime(e.tLeave);
+    const facts = [`Type of call: ${kindName(e.kind)}`, `Call came in: ${fmtTime(e.tCall) || 'not given'}`];
+    if (e.kind !== 'phone' && (a || l)) facts.push(`The app adds "Arrived ${a || '____'}. Departed ${l || '____'}." on its own line, so leave arrival and departure times out of chart_note.`);
+    btn.disabled = true; btn.textContent = 'Claude is writing…';
+    try {
+      const client = await claudeClient();
+      const msg = await client.beta.messages.parse({
+        model: MODEL,
+        max_tokens: 16000,
+        betas: ['server-side-fallback-2026-07-01'],
+        fallbacks: 'default',
+        output_config: { effort: 'low', format: claudeSdk.jsonSchemaOutputFormat(NOTE_FORMAT) },
+        system: CLAUDE_SYSTEM,
+        messages: [{ role: 'user', content: facts.join('\n') + '\n\nDictation:\n' + cleanSpeech(e.spoken) }],
+      });
+      const mine = text => Object.assign(new Error(text), { mine: true });
+      if (msg.stop_reason === 'refusal') throw mine('Claude declined to write this note. Your words are still here.');
+      const out = msg.parsed_output;
+      if (msg.stop_reason === 'max_tokens' || !out || !out.chart_note || !out.teams_line) throw mine('Claude\'s answer came back incomplete. Try again.');
+      const d = S.draft && S.draft.data.id === id ? S.draft.data : null;
+      if (!d){ toast('Claude finished, but that call was closed'); return; }
+      d.polished = out.chart_note.trim(); d.short = out.teams_line.trim();
+      if (currentId === id){ $('f-polished').value = d.polished; $('f-short').value = d.short; }
+      save(); syncEditor(); awaitingClaude = null;
+      toast('Chart note and Teams line written. Read them, then Save');
+      $('outChart').scrollIntoView({ block:'center', behavior:'smooth' });
+    } catch (err) {
+      toast(err && err.mine ? err.message : claudeTrouble(err));
+    } finally {
+      btn.disabled = false; syncClaudeUI();
+    }
+  }
   ['date','name','email'].forEach(k => $('s-'+k).oninput = e => { S.settings[k]=e.target.value; save(); $('shiftLabel').textContent=niceDate(S.settings.date); });
   // ---------- ending a shift (privacy) ----------
   function eraseShift(){
