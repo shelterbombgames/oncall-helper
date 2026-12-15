@@ -198,10 +198,10 @@
 
       <label>Times</label>
       <div class="times">
-        <div class="time"><span>Call came in</span><input id="f-tCall" inputmode="numeric" placeholder="1919"><button class="btn small" data-now="f-tCall">Now</button></div>
-        <div class="time visitOnly"><span>Arrived</span><input id="f-tArrive" inputmode="numeric" placeholder="2005"><button class="btn small" data-now="f-tArrive">Now</button></div>
-        <div class="time visitOnly"><span>Left</span><input id="f-tLeave" inputmode="numeric" placeholder="2050"><button class="btn small" data-now="f-tLeave">Now</button></div>
-        <div class="time deathOnly"><span>Time of death</span><input id="f-tTod" inputmode="numeric" placeholder="0312"><button class="btn small" data-now="f-tTod">Now</button></div>
+        <div class="time"><span>Call came in</span><input id="f-tCall" inputmode="numeric"><button class="btn small" data-now="f-tCall">Now</button></div>
+        <div class="time visitOnly"><span>Arrived</span><input id="f-tArrive" inputmode="numeric"><button class="btn small" data-now="f-tArrive">Now</button></div>
+        <div class="time visitOnly"><span>Left</span><input id="f-tLeave" inputmode="numeric"><button class="btn small" data-now="f-tLeave">Now</button></div>
+        <div class="time deathOnly"><span>Time of death</span><input id="f-tTod" inputmode="numeric"><button class="btn small" data-now="f-tTod">Now</button></div>
       </div>
 
       <label>How do you want to enter it?</label>
@@ -214,8 +214,7 @@
     <div class="card speakOnly">
       <h2>Tell it like you'd chart it</h2>
       <button class="btn" id="micBtn" style="width:100%;font-size:17px;padding:14px">🎤 Start talking</button>
-      <textarea id="f-spoken" style="min-height:180px;margin-top:10px"
-        placeholder="Facility RN contacted hospice at 1919 to report that patient had a fall and hit her head. PRN visit performed. Patient found lying in bed…"></textarea>
+      <textarea id="f-spoken" style="min-height:180px;margin-top:10px"></textarea>
       <p class="note">Say “patient”, never their name. If the button doesn't work, tap inside the box and use the 🎤 on your keyboard. Your words are tidied up below, and you can fix anything by typing.</p>
 
       <button class="btn ghost" id="polishBtn" style="width:100%;margin-top:4px">✨ Polish with Claude</button>
@@ -244,17 +243,17 @@
 
       <label>Reason for call (“to report that…”)</label>
       <div class="chips" id="reasonChips"></div>
-      <textarea id="f-reason" placeholder="patient had a fall and hit her head" style="margin-top:6px"></textarea>
+      <textarea id="f-reason" style="margin-top:6px"></textarea>
     </div>
 
     <div class="card formOnly">
       <h2>What you found and did</h2>
       <label class="visitOnly">Patient found…</label>
-      <textarea id="f-found" class="visitOnly" placeholder="lying in bed with a bandage on her forehead"></textarea>
+      <textarea id="f-found" class="visitOnly"></textarea>
       <label>Assessment / findings</label>
-      <textarea id="f-assess" placeholder="Patient received a 1.5 cm half moon skin tear to her forehead."></textarea>
+      <textarea id="f-assess"></textarea>
       <label>What you did</label>
-      <textarea id="f-did" placeholder="Skin flap reapproximated and covered with a bandage."></textarea>
+      <textarea id="f-did"></textarea>
 
       <label>Vitals</label>
       <select id="f-vitals">
@@ -262,7 +261,7 @@
         <option value="custom">Write my own</option>
         <option value="none">Leave out</option>
       </select>
-      <input id="f-vitalsText" class="hide" placeholder="BP 98/60, HR 104, RR 24, SpO2 89% RA" style="margin-top:6px">
+      <input id="f-vitalsText" class="hide" placeholder="BP, HR, RR, SpO2" style="margin-top:6px">
 
       <label>Pain</label>
       <select id="f-pain">
@@ -271,14 +270,14 @@
         <option value="nonverbal">Nonverbal – no signs of pain</option>
         <option value="none">Leave out</option>
       </select>
-      <input id="f-painText" class="hide" placeholder="6" inputmode="numeric" style="margin-top:6px">
+      <input id="f-painText" class="hide" placeholder="0–10" inputmode="numeric" style="margin-top:6px">
 
       <label>Instructions given (“RN instructed … to …”)</label>
       <div class="row">
         <select id="f-instructWho" style="flex:0 0 46%">
           <option>facility staff</option><option>family</option><option>caregiver</option><option>patient</option>
         </select>
-        <input id="f-instruct" placeholder="continue to monitor and perform vital signs every hour for the next 12 hours" style="flex:1 1 50%">
+        <input id="f-instruct" style="flex:1 1 50%">
       </div>
 
       <label class="check"><input type="checkbox" id="f-understood" checked> They verbalized understanding</label>
@@ -286,7 +285,7 @@
       <label class="check"><input type="checkbox" id="f-callback"> Told to call back with any changes or concerns</label>
 
       <label>Anything else (added to the end)</label>
-      <textarea id="f-extra" placeholder="MD notified. Will follow up with case manager in the morning."></textarea>
+      <textarea id="f-extra"></textarea>
     </div>
 
     <div class="card">
@@ -306,7 +305,7 @@
       <h2>Teams entry</h2>
       <p class="note" style="margin-top:0">Saved for your end-of-shift report. Nothing to do now: it goes into the report when you tap Compile.</p>
       <label>Short line (optional)</label>
-      <input id="f-short" placeholder="Fall with head skin tear – PRN visit, dressed">
+      <input id="f-short">
       <div class="out" id="outTeams" style="margin-top:10px"></div>
       <button class="btn ghost" data-copy="outTeams">Copy Teams entry</button>
     </div>
@@ -801,6 +800,7 @@ ${cleanSpeech(e.spoken)}`;
   function shortLine(e){
     if (e.short.trim()) return e.short.trim();
     if (modeOf(e)==='speak'){
+      if (!(e.polished||'').trim() && !cleanSpeech(e.spoken)) return kindName(e.kind);
       const said = narrative(e);
       const m = said.match(/to report (?:that )?(?:the )?(?:patient )?(?:had |was |is |has )?(?:having |been )?(?:an? )?([^.]+)/i);
       const first = m ? m[1] : (said.split(/[.!?]/)[0] || 'Call');
