@@ -143,6 +143,13 @@
   .tlist .titem .edit{float:right;font-size:13px;color:var(--muted)}
   #demoRibbon{position:relative;z-index:4;background:#CE8E00;color:#1b1300;text-align:center;font-size:13px;font-weight:700;padding:6px 10px;letter-spacing:.02em}
   .hide{display:none !important}
+  button.btn.save{background:#2e7d4f;color:#fff}
+  button.btn.save.done{background:var(--soft);color:var(--softInk)}
+  .dlg{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px}
+  .dlgBox{background:var(--card);color:var(--ink);border-radius:16px;padding:20px;width:100%;max-width:380px;box-shadow:0 20px 50px rgba(0,0,0,.4)}
+  .dlgBox h2{margin:0 0 6px}
+  .dlgBox p{margin:0 0 14px}
+  .dlgBox button.btn{margin-top:8px}
 </style>
 </head>
 <body>
@@ -183,8 +190,10 @@
     <div class="card">
       <div class="evhead">
         <button class="btn ghost small" id="backToList">‹ All calls</button>
+        <button class="btn save small" id="saveTop">Save</button>
         <button class="btn warn small" id="deleteEvent">Delete</button>
       </div>
+      <div id="unsavedNote" class="alert hide">Not saved yet. Tap <b>Save</b> when you're done; until then this call isn't in your list or report.</div>
       <label>Patient label (“Pt A”, “Pt B”… never initials)</label>
       <input id="f-label" maxlength="6" placeholder="Pt A">
       <div id="labelWarn" class="alert hide">Use “Pt A”, “Pt B” and so on. Initials and names count as patient identifiers under HIPAA.</div>
@@ -309,8 +318,9 @@
       <div class="out" id="outTeams" style="margin-top:10px"></div>
       <button class="btn ghost" data-copy="outTeams">Copy Teams entry</button>
     </div>
+    <button class="btn save" id="saveCall" style="width:100%;font-size:17px;padding:15px;margin-bottom:10px">Save call</button>
     <button class="btn" id="emailEvent" style="width:100%;font-size:17px;padding:15px">Send</button>
-    <p class="note" style="text-align:center">Sends this call's chart note. The Teams entry stays here for your report.</p>
+    <p class="note" style="text-align:center"><b>Save call</b> adds it to your list and end-of-shift report. <b>Send</b> emails just the chart note.</p>
   </section>
 
   <!-- REFILLS -->
@@ -418,6 +428,15 @@
 </main>
 
 <div class="toast" id="toast"></div>
+<div class="dlg hide" id="leaveDlg" role="dialog" aria-modal="true" aria-labelledby="leaveTitle">
+  <div class="dlgBox">
+    <h2 id="leaveTitle">This call isn't saved</h2>
+    <p class="note" id="leaveText"></p>
+    <button class="btn save wide" id="leaveSave">Save call</button>
+    <button class="btn warn wide" id="leaveDiscard">Discard</button>
+    <button class="btn ghost wide" id="leaveStay">Keep editing</button>
+  </div>
+</div>
 
 <script>
 (() => {
@@ -450,7 +469,7 @@
     try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.events) return s; } catch(e){}
     return blankShift();
   }
-  function save(){ localStorage.setItem(KEY, JSON.stringify(S)); }
+  function save(){ localStorage.setItem(KEY, JSON.stringify(S)); syncSaveState(); }
   function today(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
   function nowHHMM(){ const d=new Date(); return String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0'); }
   function uid(){ return Math.random().toString(36).slice(2,9); }
@@ -466,7 +485,12 @@
   function niceDate(iso){ if(!iso) return ''; const [y,m,d]=iso.split('-'); return `${+m}/${+d}/${y}`; }
 
   // ---------- tabs ----------
-  function show(tab){
+  function show(tab, force){
+    // Leaving a call with unsaved changes: ask first. A clean working copy is just dropped.
+    if (tab!=='edit' && S.draft && !$('tab-edit').classList.contains('hide')){
+      if (!force && isDirty()){ askLeave(tab); return; }
+      S.draft = null; save();
+    }
     ['events','edit','refills','report','miles','settings'].forEach(t => $('tab-'+t).classList.toggle('hide', t!==tab));
     document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab===tab || (tab==='edit' && b.dataset.tab==='events')));
     if (tab==='events') renderList();
@@ -526,19 +550,55 @@
       instructWho:'facility staff', instruct:'', understood:true, meds:true, callback:false, extra:'',
       mode:'speak', spoken:'', kindSet:false, refills:[] };
     if (!S.started) S.started = Date.now();
-    S.events.push(e); save(); openEvent(e.id);
+    // Not in the list until the nurse taps Save; kept as a draft so it survives the phone closing the app.
+    S.draft = { isNew:true, orig: JSON.stringify(e), data:e }; save(); openEvent(e.id);
   };
 
   // ---------- event editor ----------
   const FIELDS = ['spoken','polished','label','tCall','tArrive','tLeave','tTod','caller','callerOther','reason','short','found','assess','did',
     'vitals','vitalsText','pain','painText','instructWho','instruct','understood','meds','callback','extra'];
-  function cur(){ return S.events.find(e => e.id===currentId); }
+  // The call screen edits a working copy (S.draft). It joins S.events only when Save is tapped.
+  function cur(){ return S.draft && S.draft.data.id===currentId ? S.draft.data : S.events.find(e => e.id===currentId); }
 
   function openEvent(id){
+    if (!(S.draft && S.draft.data.id===id)){
+      const saved = S.events.find(e => e.id===id); if (!saved) return;
+      const data = JSON.parse(JSON.stringify(saved)); data.refills = data.refills || [];
+      S.draft = { isNew:false, orig: JSON.stringify(data), data }; save();
+    }
     currentId = id; const e = cur();
     FIELDS.forEach(f => { const el=$('f-'+f); if(!el) return; if(el.type==='checkbox') el.checked=!!e[f]; else el.value=e[f]??''; });
-    show('edit'); syncEditor(); renderRefillEditor();
+    show('edit'); syncEditor(); renderRefillEditor(); syncSaveState();
   }
+  function isDirty(){ return !!S.draft && JSON.stringify(S.draft.data) !== S.draft.orig; }
+  function syncSaveState(){
+    const d = S.draft;
+    if (!d || $('tab-edit').classList.contains('hide')) return;
+    const saved = !d.isNew && !isDirty();
+    $('unsavedNote').classList.toggle('hide', saved);
+    [['saveTop','Save'], ['saveCall','Save call']].forEach(([id, label]) => { const b = $(id); b.textContent = saved ? '✓ Saved' : label; b.classList.toggle('done', saved); });
+  }
+  function saveCall(){
+    const d = S.draft; if (!d) return;
+    if (!d.isNew && !isDirty()){ toast('Already saved'); return; }
+    const copy = JSON.parse(JSON.stringify(d.data));
+    const i = S.events.findIndex(e => e.id===copy.id);
+    if (i >= 0) S.events[i] = copy; else S.events.push(copy);
+    d.isNew = false; d.orig = JSON.stringify(d.data);
+    save(); renderRefillBadge(); toast('Call saved');
+  }
+  ['saveTop','saveCall'].forEach(id => $(id).onclick = saveCall);
+  let leaveTo = 'events';
+  function askLeave(tab){
+    leaveTo = tab; const isNew = S.draft.isNew;
+    $('leaveText').textContent = isNew ? 'Save it now, or it will be lost.' : 'You changed this call. Save the changes, or discard them to keep it as it was.';
+    $('leaveDiscard').textContent = isNew ? 'Discard call' : 'Discard changes';
+    $('leaveDlg').classList.remove('hide');
+  }
+  const closeLeave = () => $('leaveDlg').classList.add('hide');
+  $('leaveSave').onclick = () => { closeLeave(); saveCall(); S.draft = null; save(); show(leaveTo, true); };
+  $('leaveDiscard').onclick = () => { const wasNew = S.draft && S.draft.isNew; closeLeave(); S.draft = null; save(); show(leaveTo, true); toast(wasNew ? 'Call discarded' : 'Changes discarded'); };
+  $('leaveStay').onclick = closeLeave;
   function syncEditor(){
     const e = cur(); if(!e) return;
     const mode = modeOf(e);
@@ -702,10 +762,13 @@
   });
   $('backToList').onclick = () => show('events');
   $('deleteEvent').onclick = () => {
-    const before = JSON.stringify(S);
+    const d = S.draft;
+    if (d && d.isNew){ S.draft = null; save(); show('events', true); toast('Call discarded', 'Undo', () => { S.draft = d; save(); openEvent(d.data.id); }); return; }
+    const before = JSON.stringify({ ...S, draft: null });
+    S.draft = null;
     S.events = S.events.filter(e => e.id!==currentId);
     S.miles.stops = S.miles.stops.filter(s => s.eventId!==currentId);
-    save(); show('events');
+    save(); show('events', true);
     toast('Call deleted', 'Undo', () => { S = JSON.parse(before); save(); show('events'); });
   };
 
@@ -922,7 +985,7 @@ ${cleanSpeech(e.spoken)}`;
   ['date','name','email'].forEach(k => $('s-'+k).oninput = e => { S.settings[k]=e.target.value; save(); $('shiftLabel').textContent=niceDate(S.settings.date); });
   // ---------- ending a shift (privacy) ----------
   function eraseShift(){
-    if (!S.events.length && !S.miles.start){ toast('Nothing to erase'); return; }
+    if (!S.events.length && !S.miles.start && !S.draft){ toast('Nothing to erase'); return; }
     const open = pendingRefills().length;
     if (open && !confirm(`${open} refill${open>1?'s are':' is'} not checked off yet. Erase anyway?`)) return;
     if (!confirm('Erase every call, note, refill and mileage entry from this phone? This cannot be undone.')) return;
@@ -1005,6 +1068,11 @@ ${cleanSpeech(e.spoken)}`;
   if (DEMO){ $('demoRibbon').classList.remove('hide'); if (!S.events.length){ S = demoShift(); save(); } }
   applyTheme();
   show('events');
+  // A call left unsaved when the phone closed the app: bring it back to save or discard.
+  if (S.draft){
+    if (isDirty()){ openEvent(S.draft.data.id); toast('You have an unsaved call. Save it or discard it'); }
+    else { S.draft = null; save(); }
+  }
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
 })();
 </script>
