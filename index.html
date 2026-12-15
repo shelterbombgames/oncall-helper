@@ -134,6 +134,13 @@
   .steps li::before{content:counter(st);flex:0 0 26px;height:26px;border-radius:50%;background:var(--soft);color:var(--softInk);
     font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center}
   .steps li.done::before{content:"✓";background:#2e7d4f;color:#fff}
+  .steps.small li{font-size:14px;align-items:flex-start;padding:4px 0}
+  .steps.small li::before{flex-basis:22px;height:22px;margin-top:1px}
+  button.btn.callout{box-shadow:0 0 0 3px #E0A526;animation:callout 1.2s ease-in-out 3}
+  @keyframes callout{50%{box-shadow:0 0 0 7px rgba(224,165,38,.35)}}
+  .tlist .titem{border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 10px;cursor:pointer}
+  .tlist .titem .out{margin:8px 0 0;font-size:14px}
+  .tlist .titem .edit{float:right;font-size:13px;color:var(--muted)}
   #demoRibbon{position:relative;z-index:4;background:#CE8E00;color:#1b1300;text-align:center;font-size:13px;font-weight:700;padding:6px 10px;letter-spacing:.02em}
   .hide{display:none !important}
 </style>
@@ -212,7 +219,12 @@
       <p class="note">Say “patient”, never their name. If the button doesn't work, tap inside the box and use the 🎤 on your keyboard. Your words are tidied up below, and you can fix anything by typing.</p>
 
       <button class="btn ghost" id="polishBtn" style="width:100%;margin-top:4px">✨ Polish with Claude</button>
-      <p class="note">Copies your words with instructions, then opens Claude. Paste there, then copy Claude's answer and bring it back here.</p>
+      <ol class="steps small" style="margin-top:10px">
+        <li><span>Tap <b>Polish with Claude</b>. Your words and the instructions are copied, and Claude opens.</span></li>
+        <li><span>In Claude, press and hold the message box, tap <b>Paste</b>, then send. No need to say it again.</span></li>
+        <li><span>When Claude answers, copy its answer (the copy button under it, or press and hold).</span></li>
+        <li><span>Come back here and tap <b>Paste Claude's version</b>. Nothing comes back on its own.</span></li>
+      </ol>
       <label>Claude's version (optional; used instead of your words)</label>
       <div class="row">
         <button class="btn ghost small" id="pasteBtn">Paste Claude's version</button>
@@ -292,12 +304,14 @@
     </div>
     <div class="card">
       <h2>Teams entry</h2>
-      <label style="margin-top:0">Short line (optional)</label>
+      <p class="note" style="margin-top:0">Saved for your end-of-shift report. Nothing to do now: it goes into the report when you tap Compile.</p>
+      <label>Short line (optional)</label>
       <input id="f-short" placeholder="Fall with head skin tear – PRN visit, dressed">
       <div class="out" id="outTeams" style="margin-top:10px"></div>
-      <button class="btn" data-copy="outTeams">Copy Teams entry</button>
+      <button class="btn ghost" data-copy="outTeams">Copy Teams entry</button>
     </div>
     <button class="btn" id="emailEvent" style="width:100%;font-size:17px;padding:15px">Send</button>
+    <p class="note" style="text-align:center">Sends this call's chart note. The Teams entry stays here for your report.</p>
   </section>
 
   <!-- REFILLS -->
@@ -313,8 +327,14 @@
   <section id="tab-report" class="hide">
     <div class="card">
       <div id="reportRefillWarn" class="alert hide" style="margin:0 0 12px"></div>
+      <h2>Teams report notes <span class="muted" id="teamsCount" style="font-weight:400"></span></h2>
+      <p class="note" style="margin-top:0">Saved as you go, in time order. Look them over any time; tap one to fix it. When the shift is done, tap Compile.</p>
+      <div class="tlist" id="teamsList"></div>
+      <button class="btn wide" id="compileBtn" style="font-size:17px;padding:14px">Compile report</button>
+    </div>
+    <div class="card hide" id="compiledCard">
       <h2>Morning Teams report</h2>
-      <p class="note" style="margin-top:0">Compiled from every call this shift, in time order with a blank line between each. Copy it and paste into the Teams chat.</p>
+      <p class="note" style="margin-top:0">Every call in time order, with a blank line between each. Copy it and paste into the Teams chat.</p>
       <div class="out" id="outReport"></div>
       <div class="row">
         <button class="btn" data-copy="outReport">Copy report</button>
@@ -324,7 +344,7 @@
     <div class="card" id="finishCard">
       <h2>Finish your shift</h2>
       <ol class="steps">
-        <li id="stepCopy">Copy or send the report</li>
+        <li id="stepCopy">Compile, then copy or send the report</li>
         <li>Post it in the Teams chat</li>
         <li>Erase this shift from your phone</li>
       </ol>
@@ -743,15 +763,32 @@ ${cleanSpeech(e.spoken)}`;
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).catch(()=>{});
     else { const t=document.createElement('textarea'); t.value=text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
     toast('Copied. Paste it into Claude');
+    awaitingClaude = currentId;
     setTimeout(() => window.open('https://claude.ai/new', '_blank'), 300);
   };
+  // Coming back from Claude: point straight at the Paste button (the phone only lets us read
+  // what was copied when the nurse taps, so we can't paste it in for them).
+  let awaitingClaude = null;
+  function backFromClaude(){
+    if (document.visibilityState !== 'visible' || !awaitingClaude || awaitingClaude !== currentId || $('tab-edit').classList.contains('hide')) return;
+    if (Date.now() - (backFromClaude.t || 0) < 1500) return; backFromClaude.t = Date.now();
+    const b = $('pasteBtn');
+    b.scrollIntoView({ block:'center', behavior:'smooth' });
+    b.classList.remove('callout'); void b.offsetWidth; b.classList.add('callout');
+    toast('Copied Claude\'s answer? Tap “Paste Claude\'s version”');
+  }
+  document.addEventListener('visibilitychange', backFromClaude);
+  window.addEventListener('focus', () => setTimeout(backFromClaude, 150));
   $('pasteBtn').onclick = async () => {
+    $('pasteBtn').classList.remove('callout');
     try {
       const t = await navigator.clipboard.readText();
       if (!t.trim()) throw 0;
-      cur().polished = t.trim(); $('f-polished').value = cur().polished; save(); syncEditor(); toast('Claude\'s version added');
+      if (t.trim() === polishPrompt(cur()).trim()) { toast('That\'s still your words. Copy Claude\'s answer first'); return; }
+      cur().polished = t.trim(); $('f-polished').value = cur().polished; save(); syncEditor(); awaitingClaude = null; toast('Claude\'s version added');
     } catch(_) { $('f-polished').focus(); toast('Press and hold in the box, then tap Paste'); }
   };
+  $('f-polished').addEventListener('input', () => { if ($('f-polished').value.trim()) { awaitingClaude = null; $('pasteBtn').classList.remove('callout'); } });
   $('clearPolished').onclick = () => { cur().polished=''; $('f-polished').value=''; save(); syncEditor(); toast('Using your words'); };
   function chartNote(e){
     const lines = [narrative(e)];
@@ -790,7 +827,27 @@ ${cleanSpeech(e.spoken)}`;
     if (!S.events.length) return 'No calls.';
     return sorted().map(teamsEntry).join('\n\n');
   }
-  function renderReport(){ $('outReport').textContent = reportText(); }
+  // The running list of Teams notes; the report itself is put together only when the nurse taps Compile.
+  function renderReport(){
+    const list = $('teamsList'), evs = sorted();
+    $('teamsCount').textContent = evs.length ? `· ${evs.length} so far` : '';
+    $('compiledCard').classList.add('hide');
+    $('compileBtn').classList.toggle('hide', !evs.length);
+    if (!evs.length){ list.innerHTML = '<p class="muted">No calls yet. Each call\'s Teams entry is saved here as you go.</p>'; return; }
+    list.innerHTML = '';
+    evs.forEach(e => {
+      const d = document.createElement('div'); d.className = 'titem';
+      d.innerHTML = `<span class="edit">Edit ›</span><b>${esc(fmtTime(e.tCall)||'––––')} · ${esc(e.label||'Pt ?')}</b><div class="out">${esc(teamsEntry(e))}</div>`;
+      d.onclick = () => openEvent(e.id);
+      list.appendChild(d);
+    });
+  }
+  $('compileBtn').onclick = () => {
+    $('outReport').textContent = reportText();
+    $('compiledCard').classList.remove('hide');
+    $('compiledCard').scrollIntoView({ block:'start', behavior:'smooth' });
+    toast(`Compiled ${S.events.length} call${S.events.length===1?'':'s'}`);
+  };
 
   // ---------- mileage ----------
   function num(v){ const n=parseFloat(String(v).replace(/[^\d.]/g,'')); return isNaN(n) ? null : n; }
@@ -909,7 +966,7 @@ ${cleanSpeech(e.spoken)}`;
     if (!S.settings.email){ toast('Add a Send to address in Settings'); show('settings'); return; }
     location.href = `mailto:${encodeURIComponent(S.settings.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   }
-  $('emailEvent').onclick = () => { const e=cur(); email(`On-call note ${e.label} ${fmtTime(e.tCall)}`, `CHART NOTE\n${chartNote(e)}\n\nTEAMS ENTRY\n${teamsEntry(e)}`); };
+  $('emailEvent').onclick = () => { const e=cur(); email(`On-call note ${e.label} ${fmtTime(e.tCall)}`, chartNote(e)); };
   $('emailReport').onclick = () => (S.events.length && markReportSent(), email(`On-call report ${niceDate(S.settings.date)}`, reportText() + '\n\n' + milesText()));
   $('emailAllNotes').onclick = () => email(`On-call chart notes ${niceDate(S.settings.date)}`,
     sorted().map(e => `=== ${e.label} – call ${fmtTime(e.tCall)} ===\n${chartNote(e)}`).join('\n\n'));
