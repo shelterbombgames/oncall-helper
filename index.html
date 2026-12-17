@@ -143,6 +143,11 @@
   .tlist .titem .edit{float:right;font-size:13px;color:var(--muted)}
   #demoRibbon{position:relative;z-index:4;background:#CE8E00;color:#1b1300;text-align:center;font-size:13px;font-weight:700;padding:6px 10px;letter-spacing:.02em}
   .hide{display:none !important}
+  textarea.final{display:block;min-height:64px;overflow:hidden;line-height:1.45;font-size:15px;background:var(--field);margin:6px 0 8px}
+  .handNote{margin:0 0 8px}
+  .tlist .titem{cursor:default}
+  .tlist .titem label{margin-top:10px}
+  .tlist .titem .edit{cursor:pointer;padding:0 0 8px 12px}
   button.btn.save{background:#2e7d4f;color:#fff}
   button.btn.save.done{background:var(--soft);color:var(--softInk)}
   .dlg{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px}
@@ -308,7 +313,9 @@
 
     <div class="card">
       <h2>Chart note</h2>
-      <div class="out" id="outChart"></div>
+      <p class="note" style="margin-top:0">Tap in the box to fix anything.</p>
+      <textarea class="final" id="outChart"></textarea>
+      <div class="handNote hide" id="chartHand"><p class="note">Edited by you. Changes above won't alter it.</p><button class="btn ghost small" data-redo="chartEdit">Undo my edits</button></div>
       <button class="btn" data-copy="outChart">Copy chart note</button>
     </div>
     <div class="card">
@@ -316,7 +323,8 @@
       <p class="note" style="margin-top:0">Saved for your end-of-shift report. Nothing to do now: it goes into the report when you tap Compile.</p>
       <label>Short line (optional)</label>
       <input id="f-short">
-      <div class="out" id="outTeams" style="margin-top:10px"></div>
+      <textarea class="final" id="outTeams" style="margin-top:10px"></textarea>
+      <div class="handNote hide" id="teamsHand"><p class="note">Edited by you. Changes above won't alter it.</p><button class="btn ghost small" data-redo="teamsEdit">Undo my edits</button></div>
       <button class="btn ghost" data-copy="outTeams">Copy Teams entry</button>
     </div>
     <button class="btn save" id="saveCall" style="width:100%;font-size:17px;padding:15px;margin-bottom:10px">Save call</button>
@@ -338,7 +346,7 @@
     <div class="card">
       <div id="reportRefillWarn" class="alert hide" style="margin:0 0 12px"></div>
       <h2>Teams report notes <span class="muted" id="teamsCount" style="font-weight:400"></span></h2>
-      <p class="note" style="margin-top:0">Saved as you go, in time order. Look them over any time; tap one to fix it. When the shift is done, tap Compile.</p>
+      <p class="note" style="margin-top:0">Each call's chart note and Teams entry, in time order. Tap in a box to fix it; your fix is kept. Compile puts the Teams entries together.</p>
       <div class="tlist" id="teamsList"></div>
       <button class="btn wide" id="compileBtn" style="font-size:17px;padding:14px">Compile report</button>
     </div>
@@ -364,6 +372,7 @@
     <div class="card">
       <h2>All chart notes</h2>
       <p class="note" style="margin-top:0">Every chart note together, so you can paste each into the tablet.</p>
+      <button class="btn wide" id="copyAllNotes" style="margin-bottom:8px">Copy all chart notes</button>
       <button class="btn ghost" id="emailAllNotes">Send all chart notes</button>
     </div>
   </section>
@@ -581,7 +590,7 @@
     }
     currentId = id; const e = cur();
     FIELDS.forEach(f => { const el=$('f-'+f); if(!el) return; if(el.type==='checkbox') el.checked=!!e[f]; else el.value=e[f]??''; });
-    show('edit'); syncEditor(); renderRefillEditor(); syncSaveState(); syncClaudeUI();
+    show('edit'); document.activeElement && document.activeElement.blur(); syncEditor(); renderRefillEditor(); syncSaveState(); syncClaudeUI();
   }
   function isDirty(){ return !!S.draft && JSON.stringify(S.draft.data) !== S.draft.orig; }
   function syncSaveState(){
@@ -627,11 +636,25 @@
     $('f-vitalsText').classList.toggle('hide', e.vitals!=='custom');
     $('f-painText').classList.toggle('hide', e.pain!=='rated');
     $('labelWarn').classList.toggle('hide', !looksLikeName(e.label));
-    $('outChart').textContent = chartNote(e);
-    $('outTeams').textContent = teamsEntry(e);
+    [['outChart', chartNote(e), 'chartHand', 'chartEdit'], ['outTeams', teamsEntry(e), 'teamsHand', 'teamsEdit']].forEach(([id, text, hand, field]) => {
+      const ta = $(id);
+      if (document.activeElement !== ta) ta.value = text;
+      $(hand).classList.toggle('hide', !e[field]);
+      fit(ta);
+    });
     const said = (e.spoken||'') + ' ' + (e.polished||'') + ' ' + (e.extra||'') + ' ' + (e.reason||'');
     $('refillHint').classList.toggle('hide', !( /refill/i.test(said) && !(e.refills||[]).length ));
   }
+
+  [['outChart','chartEdit',autoChart], ['outTeams','teamsEdit',autoTeams]].forEach(([id, field, auto]) => {
+    $(id).addEventListener('input', () => {
+      const e = cur(), v = $(id).value;
+      if (v.trim() && v !== auto(e)) e[field] = v; else delete e[field];
+      save(); syncEditor();
+    });
+    $(id).addEventListener('blur', () => setTimeout(() => cur() && !$('tab-edit').classList.contains('hide') && syncEditor(), 0));
+  });
+  document.querySelectorAll('[data-redo]').forEach(b => b.onclick = () => { delete cur()[b.dataset.redo]; save(); syncEditor(); });
 
   // ---------- med refills ----------
   function allRefills(){
@@ -702,7 +725,7 @@
   });
   document.querySelectorAll('#f-kind .chip').forEach(c => c.onclick = () => { cur().kind = c.dataset.v; cur().kindSet = true; save(); syncEditor(); });
   document.querySelectorAll('#f-mode .chip').forEach(c => c.onclick = () => { cur().mode = c.dataset.v; save(); syncEditor(); });
-  $('f-spoken').addEventListener('input', () => { readSpeech(cur()); save(); syncEditor(); });
+  $('f-spoken').addEventListener('input', () => { delete cur().teamsSummary; readSpeech(cur()); save(); syncEditor(); });
 
   // ---------- speaking ----------
   function modeOf(e){ return e.mode || 'form'; }
@@ -754,6 +777,7 @@
       for (let i = ev.resultIndex; i < ev.results.length; i++) if (ev.results[i].isFinal) add += ev.results[i][0].transcript;
       if (!add.trim()) return;
       const e = cur(); const before = (e.spoken||'').trimEnd();
+      delete e.teamsSummary;
       e.spoken = (before ? before + (/[.!?]$/.test(before) ? ' ' : '. ') : '') + add.trim();
       readSpeech(e); save(); syncEditor();
     };
@@ -825,7 +849,11 @@
     return `Rewrite my hospice on-call dictation as a formal chart on-call note.
 Style: third person, past tense, plain sentences in one paragraph, like this example:
 "Facility RN contacted hospice at 1919 to report that patient had a fall and hit her head. PRN visit performed. Patient found lying in bed with a bandage on her forehead. Skin flap reapproximated and covered with a bandage. Patient's vitals are within baseline for patient. Patient denies pain. RN instructed facility staff to continue to monitor. Staff verbalized understanding. Medications or medication supply is adequate at this time."
-Rules: keep every fact I said and add nothing I didn't say. Use military time (1919, not 7:19 PM). Refer to the patient only as "patient". Reply with the note only, no heading or extra words.
+Rules: keep every fact I said and add nothing I didn't say. Use military time (1919, not 7:19 PM). Refer to the patient only as "patient".
+${e.kind==='phone'
+  ? 'After the note, on a new line, write TEAMS: and one short line (under 15 words) with the problem and what was done, then the type of call.'
+  : 'After the note, on a new line, write TEAMS: and a clear, concise summary of the visit for the Teams on-call report, 5 short lines at most (under 60 words), as one paragraph.'}
+Reply with the note and the TEAMS: part only, no heading or extra words.
 
 My dictation:
 ${cleanSpeech(e.spoken)}`;
@@ -861,12 +889,23 @@ ${cleanSpeech(e.spoken)}`;
       const t = await navigator.clipboard.readText();
       if (!t.trim()) throw 0;
       if (t.trim() === polishPrompt(cur()).trim()) { toast('That\'s still your words. Copy Claude\'s answer first'); return; }
-      cur().polished = t.trim(); $('f-polished').value = cur().polished; save(); syncEditor(); awaitingClaude = null; toast('Claude\'s version added');
+      takeClaude(t); awaitingClaude = null; toast('Claude\'s version added');
     } catch(_) { $('f-polished').focus(); toast('Press and hold in the box, then tap Paste'); }
   };
+  // Split Claude's answer into the chart note and the Teams part.
+  function takeClaude(text){
+    const e = cur(), parts = text.split(/^[ \t]*\**TEAMS(?: SUMMARY)?\**[ \t]*:\**/im);
+    e.polished = parts[0].trim();
+    const teams = (parts[1]||'').trim();
+    if (teams){ if (e.kind==='phone') e.short = teams; else e.teamsSummary = teams; $('f-short').value = e.short; }
+    delete e.chartEdit; delete e.teamsEdit;
+    $('f-polished').value = e.polished; save(); syncEditor();
+  }
+  $('f-polished').addEventListener('input', ev => { if (ev.inputType==='insertFromPaste' && /TEAMS/i.test($('f-polished').value)) takeClaude($('f-polished').value); });
   $('f-polished').addEventListener('input', () => { if ($('f-polished').value.trim()) { awaitingClaude = null; $('pasteBtn').classList.remove('callout'); } });
-  $('clearPolished').onclick = () => { cur().polished=''; $('f-polished').value=''; save(); syncEditor(); toast('Using your words'); };
-  function chartNote(e){
+  $('clearPolished').onclick = () => { delete cur().teamsSummary; cur().polished=''; $('f-polished').value=''; save(); syncEditor(); toast('Using your words'); };
+  function chartNote(e){ return e.chartEdit || autoChart(e); }
+  function autoChart(e){
     const lines = [narrative(e)];
     if (e.kind!=='phone'){
       const a=fmtTime(e.tArrive), l=fmtTime(e.tLeave);
@@ -888,14 +927,31 @@ ${cleanSpeech(e.spoken)}`;
     const r = cap((e.reason||'Call').replace(/^(that\s+)?(the\s+)?patient\s+(was\s+|had\s+|is\s+)?(having\s+)?/i,'').replace(/^they had\s+/i,''));
     return `${r} – ${kindName(e.kind).replace(/^Phone call/,"phone call").replace(/^Death/,"death")}`;
   }
-  function teamsEntry(e){
-    let s = `${fmtTime(e.tCall)||'____'} – ${shortLine(e)}`;
-    if (e.kind!=='phone'){
-      const a=fmtTime(e.tArrive), l=fmtTime(e.tLeave);
-      if (a||l) s += ` (on site ${a||'____'}–${l||'____'})`;
-      s += '\n' + narrative(e);
-    }
+  function teamsEntry(e){ return e.teamsEdit || autoTeams(e); }
+  function autoTeams(e){
+    const t = fmtTime(e.tCall)||'____';
+    if (e.kind==='phone') return `${t} – ${shortLine(e)}`;
+    // Visits: a short summary of the narrative, never the whole thing.
+    let s = `${t} – ${(e.teamsSummary||'').trim() || briefSummary(e)}`;
+    const a=fmtTime(e.tArrive), l=fmtTime(e.tLeave);
+    if (a||l) s += ` (on site ${a||'____'}–${l||'____'})`;
     return s;
+  }
+  // Without Claude: keep the reason and the most useful sentences, within about 5 lines.
+  function briefSummary(e){
+    const text = e.chartEdit ? e.chartEdit.replace(/\n+Arrived [^\n]*$/,'') : narrative(e);
+    const all = text.split(/(?<=[.!?])\s+/).map(x=>x.trim()).filter(Boolean);
+    // The time is already at the front of the entry, so start with the problem itself.
+    if (all[0]) all[0] = cap(all[0].replace(/^.*?contacted hospice at \S+ to report that (they had )?/i,''));
+    const routine = /^(PRN visit performed|Death visit performed|Phone support provided)|verbalized understanding|within baseline|denies pain|supply is adequate/i;
+    const useful = all.filter(x => !routine.test(x));
+    const key = /given|gave|administer|appl|dress|cover|increas|decreas|insert|replac|instruct|notif|order|refill|time of death|found|fall|pain|breath/i;
+    const ranked = useful.map((x,i) => ({x,i,rank: i===0 ? 0 : key.test(x) ? 1 : 2})).sort((p,q) => p.rank-q.rank || p.i-q.i);
+    const keep = []; let size = 0;
+    ranked.forEach(r => { if (!keep.length || size + r.x.length <= 230){ keep.push(r); size += r.x.length + 1; } });
+    let out = keep.sort((p,q)=>p.i-q.i).map(r=>r.x).join(' ');
+    if (out.length > 250) out = out.slice(0,250).replace(/\s+\S*$/,'') + '…';
+    return out || shortLine(e);
   }
 
   // ---------- report ----------
@@ -914,17 +970,36 @@ ${cleanSpeech(e.spoken)}`;
     list.innerHTML = '';
     evs.forEach(e => {
       const d = document.createElement('div'); d.className = 'titem';
-      d.innerHTML = `<span class="edit">Edit ›</span><b>${esc(fmtTime(e.tCall)||'––––')} · ${esc(e.label||'Pt ?')}</b><div class="out">${esc(teamsEntry(e))}</div>`;
-      d.onclick = () => openEvent(e.id);
+      d.innerHTML = `<span class="edit">Open call ›</span><b>${esc(fmtTime(e.tCall)||'––––')} · ${esc(e.label||'Pt ?')}</b>`;
+      d.querySelector('.edit').onclick = () => openEvent(e.id);
+      d.appendChild(editBox(e, 'chartEdit', 'Chart note', chartNote, autoChart));
+      d.appendChild(editBox(e, 'teamsEdit', 'Teams entry', teamsEntry, autoTeams));
       list.appendChild(d);
     });
+    list.querySelectorAll('textarea').forEach(fit);
   }
+  // An editable box on the Compile tab. A fix typed here is saved with the call right away.
+  function editBox(e, field, title, value, auto){
+    const w = document.createElement('div');
+    w.innerHTML = `<label>${title}</label><textarea class="final" data-field="${field}"></textarea><div class="row"><button class="btn small">Copy ${title.toLowerCase()}</button><button class="btn ghost small hide">Undo my edits</button></div>`;
+    const ta = w.querySelector('textarea'), [copyBtn, undo] = w.querySelectorAll('button');
+    const sync = () => { undo.classList.toggle('hide', !e[field]); if (!$('compiledCard').classList.contains('hide')) $('outReport').textContent = reportText(); };
+    ta.value = value(e); undo.classList.toggle('hide', !e[field]);
+    ta.oninput = () => { if (ta.value.trim() && ta.value !== auto(e)) e[field] = ta.value; else delete e[field]; save(); fit(ta); sync(); };
+    ta.onblur = () => { if (!ta.value.trim()){ ta.value = value(e); fit(ta); } };
+    copyBtn.onclick = () => copy(ta.value);
+    undo.onclick = () => { delete e[field]; save(); ta.value = value(e); fit(ta); sync(); };
+    return w;
+  }
+  function fit(ta){ ta.style.height = 'auto'; ta.style.height = (ta.scrollHeight + 2) + 'px'; }
   $('compileBtn').onclick = () => {
     $('outReport').textContent = reportText();
     $('compiledCard').classList.remove('hide');
     $('compiledCard').scrollIntoView({ block:'start', behavior:'smooth' });
     toast(`Compiled ${S.events.length} call${S.events.length===1?'':'s'}`);
   };
+  const allNotes = () => sorted().map(e => `=== ${e.label} – call ${fmtTime(e.tCall)} ===\n${chartNote(e)}`).join('\n\n');
+  $('copyAllNotes').onclick = () => S.events.length ? copy(allNotes()) : toast('No calls yet');
 
   // ---------- mileage ----------
   function num(v){ const n=parseFloat(String(v).replace(/[^\d.]/g,'')); return isNaN(n) ? null : n; }
@@ -1047,8 +1122,9 @@ ${cleanSpeech(e.spoken)}`;
     properties: {
       chart_note: { type: 'string', description: 'The formal on-call chart note: one paragraph.' },
       teams_line: { type: 'string', description: 'One short line for the morning Teams on-call report.' },
+      teams_summary: { type: 'string', description: 'For visits: a concise summary of the chart note, 5 short lines at most. Empty for phone calls.' },
     },
-    required: ['chart_note', 'teams_line'],
+    required: ['chart_note', 'teams_line', 'teams_summary'],
     additionalProperties: false,
   };
   const CLAUDE_SYSTEM = `You turn a hospice on-call nurse's dictation into two pieces of documentation.
@@ -1058,7 +1134,9 @@ chart_note: a formal on-call chart note. Third person, past tense, plain sentenc
 
 teams_line: one short line for the morning Teams on-call report: the problem and what was done, then " – " and the type of call, like "Fall, 1.5 cm forehead skin tear – PRN visit, dressed" or "Family question about PRN lorazepam timing – phone support". Keep it under 15 words, and don't start it with the time (the app adds the time).
 
-For both: keep every fact the nurse said and add nothing they didn't say. Use military time (1919, not 7:19 PM). Refer to the patient only as "patient", never by name or initials.`;
+teams_summary: only for a PRN visit or death visit (empty string for a phone call). A clear, concise summary of chart_note for the Teams report, 5 short lines at most (under 60 words), one paragraph. Don't start it with the time.
+
+For all of them: keep every fact the nurse said (the Teams parts keep only the important ones) and add nothing they didn't say. Use military time (1919, not 7:19 PM). Refer to the patient only as "patient", never by name or initials.`;
 
   async function writeWithClaude(){
     const e = cur(), id = e.id, btn = $('polishBtn');
@@ -1083,7 +1161,8 @@ For both: keep every fact the nurse said and add nothing they didn't say. Use mi
       if (msg.stop_reason === 'max_tokens' || !out || !out.chart_note || !out.teams_line) throw mine('Claude\'s answer came back incomplete. Try again.');
       const d = S.draft && S.draft.data.id === id ? S.draft.data : null;
       if (!d){ toast('Claude finished, but that call was closed'); return; }
-      d.polished = out.chart_note.trim(); d.short = out.teams_line.trim();
+      d.polished = out.chart_note.trim(); d.short = out.teams_line.trim(); d.teamsSummary = (out.teams_summary||'').trim();
+      delete d.chartEdit; delete d.teamsEdit;
       if (currentId === id){ $('f-polished').value = d.polished; $('f-short').value = d.short; }
       save(); syncEditor(); awaitingClaude = null;
       toast('Chart note and Teams line written. Read them, then Save');
@@ -1129,7 +1208,8 @@ For both: keep every fact the nurse said and add nothing they didn't say. Use mi
 
   // ---------- copy & email ----------
   document.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => {
-    await copy($(b.dataset.copy).textContent);
+    const src = $(b.dataset.copy);
+    await copy(src.tagName==='TEXTAREA' ? src.value : src.textContent);
     if (b.dataset.copy==='outReport' && S.events.length) markReportSent();
   });
   async function copy(text){
@@ -1143,8 +1223,7 @@ For both: keep every fact the nurse said and add nothing they didn't say. Use mi
   }
   $('emailEvent').onclick = () => { const e=cur(); email(`On-call note ${e.label} ${fmtTime(e.tCall)}`, chartNote(e)); };
   $('emailReport').onclick = () => (S.events.length && markReportSent(), email(`On-call report ${niceDate(S.settings.date)}`, reportText() + '\n\n' + milesText()));
-  $('emailAllNotes').onclick = () => email(`On-call chart notes ${niceDate(S.settings.date)}`,
-    sorted().map(e => `=== ${e.label} – call ${fmtTime(e.tCall)} ===\n${chartNote(e)}`).join('\n\n'));
+  $('emailAllNotes').onclick = () => email(`On-call chart notes ${niceDate(S.settings.date)}`, allNotes());
   $('emailMiles').onclick = () => email(`Mileage ${niceDate(S.settings.date)}`, milesText());
 
   // ---------- practice data (all fake) ----------
